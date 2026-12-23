@@ -23,6 +23,8 @@ function money(value: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value);
 }
 
+function signed(value: number) { return (value >= 0 ? "+" : "−") + Math.abs(value).toFixed(2); }
+
 function Gauge({ value, language }: { value: number; language: Language }) {
   const t = copy[language];
   const clamped = Math.max(0, Math.min(100, value));
@@ -76,17 +78,18 @@ function TrendChart({ data, language }: { data: Point[]; language: Language }) {
     const times = data.map(p => Date.parse(p.date));
     const x = (i: number) => pad.l + (times[i] - times[0]) / (times.at(-1)! - times[0] || 1) * chartW;
     const yp = (price: number) => pad.t + (1 - (price - min) / (max - min || 1)) * chartH;
-    const yv = (position: number) => pad.t + (1 - position / 100) * chartH;
+    const positionMax = 55, positionMin = 45;
+    const yv = (position: number) => pad.t + (positionMax - position) / (positionMax - positionMin) * chartH;
     ctx.clearRect(0, 0, width, height);
     ctx.font = "12px ui-monospace, monospace";
     ctx.lineWidth = 1;
     for (let i = 0; i <= 4; i++) {
       const y = pad.t + chartH * i / 4;
-      ctx.strokeStyle = "rgba(156,166,177,.10)"; ctx.setLineDash([3, 5]);
+      ctx.strokeStyle = i === 2 ? "rgba(111,200,172,.32)" : "rgba(156,166,177,.10)"; ctx.setLineDash([3, 5]);
       ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(width - pad.r, y); ctx.stroke();
       ctx.fillStyle = "#a0aab7"; ctx.textAlign = "right";
       ctx.fillText(`$${((max - (max - min) * i / 4) / 1000).toFixed(1)}k`, pad.l - 12, y + 4);
-      ctx.textAlign = "left"; ctx.fillText(`${100 - i * 25}%`, width - pad.r + 10, y + 4);
+      ctx.textAlign = "left"; ctx.fillText(`${positionMax - i * (positionMax - positionMin) / 4}%`, width - pad.r + 5, y + 4);
     }
     ctx.setLineDash([]);
     const labels = width > 600 ? 4 : 2;
@@ -126,7 +129,7 @@ function TrendChart({ data, language }: { data: Point[]; language: Language }) {
 
   const active = data[hover ?? data.length - 1] ?? data.at(-1);
   return <>
-    {active && <div className="chart-readout" aria-live="polite"><time dateTime={active.date}>{active.date}</time><span><i className="price-dot" />{t.price} <b>{money(active.price)}</b></span><span><i className="position-dot" />{t.allocation} <b>{active.position === null ? t.noCmcData : `${active.position.toFixed(1)}%`}</b></span></div>}
+    {active && <div className="chart-readout" aria-live="polite"><time dateTime={active.date}>{active.date}</time><span><i className="price-dot" />{t.price} <b>{money(active.price)}</b></span><span><i className="position-dot" />{t.allocation} <b>{active.position === null ? t.noCmcData : `${active.position.toFixed(1)}%`}</b></span>{active.wwi !== null && <span>WWI <b>{active.wwi.toFixed(3)}</b></span>}</div>}
     <div className="chart-shell"><canvas ref={canvasRef} role="img" tabIndex={0} aria-label={t.chartAria}
       onPointerMove={event => {
         const rect = event.currentTarget.getBoundingClientRect();
@@ -220,10 +223,11 @@ export default function Dashboard({ initialData }: { initialData: MarketData }) 
           <div className={`data-notice ${stale ? "stale" : ""}`} role="status"><i /><span>{stale ? t.stale : t.snapshot}<span className="notice-divider">/</span>{t.updated} <time>{updatedLabel}</time> <small>UTC+8</small>{error && <span className="notice-error"> · {t.refreshError}</span>}</span></div>
           <noscript><div className="data-notice stale">{t.noScript}</div></noscript>
           <div className="overview-grid">
-            <article className="gauge-card"><div className="card-kicker"><span><i className="card-dot" />{t.position}</span><i>ALLOCATION</i></div><Gauge value={c.position} language={language} /><div className="allocation"><span style={{ width: `${c.position}%` }} /></div><div className="allocation-label"><span><i className="allocation-dot" />BTC <b>{c.position.toFixed(1)}%</b></span><span><i />{t.cash} <b>{(100 - c.position).toFixed(1)}%</b></span></div><div className="gauge-footnote"><Icon name="layers" /><span>{t.gaugeNote}</span><span>Φ(z)</span></div></article>
-            <article className="price-card"><div className="asset-line"><span className="coin">₿</span><div><b>Bitcoin <span>BTC</span></b><small>BTC / USDT · {t.spot}</small></div><i>BINANCE <span>↗</span></i></div><div className="price-line"><h2>{money(c.price)}</h2><span className={positive ? "positive" : "negative"}>{positive ? "↗ +" : "↘ "}{c.change24h.toFixed(2)}%<small>24H</small></span></div><div className="price-range"><span>{t.low} <b>{money(c.low24h)}</b></span><i /><span>{t.high} <b>{money(c.high24h)}</b></span></div><div className="metrics"><div><span>{t.trendBase} <small>MA200</small></span><b>{money(c.ma200)}</b><p><i className={c.trend} />{c.trend === "up" ? t.above : t.below}</p></div><div><span>{t.momentum} <small>RSI · 14 · {c.trend === "up" ? t.monthly : t.weekly}</small></span><b className="rsi-value">{c.rsi.toFixed(1)}</b><p>{c.rsi < 30 ? t.oversold : c.rsi > 70 ? t.overbought : t.neutral}</p></div><div><span>{t.sentiment} <small>F&G · / 100</small></span><b>{c.fear}</b><p>{fearLabel}</p></div></div><div className="formula"><span>{t.todayZ}</span><code>(100 − {c.rsi.toFixed(1)} − {c.fear}) × 0.03</code><b>{c.z.toFixed(3)}</b></div></article>
+            <article className="gauge-card"><div className="card-kicker"><span><i className="card-dot" />{t.position}</span><i>ALLOCATION</i></div><Gauge value={c.position} language={language} /><div className="allocation"><span style={{ width: `${c.position}%` }} /></div><div className="allocation-label"><span><i className="allocation-dot" />BTC <b>{c.position.toFixed(1)}%</b></span><span><i />{t.cash} <b>{(100 - c.position).toFixed(1)}%</b></span></div><div className="gauge-footnote"><Icon name="layers" /><span>{t.gaugeNote}</span><span>45%–55%</span></div></article>
+            <article className="price-card"><div className="asset-line"><span className="coin">₿</span><div><b>Bitcoin <span>BTC</span></b><small>BTC / USDT · {t.spot}</small></div><i>BINANCE <span>↗</span></i></div><div className="price-line"><h2>{money(c.price)}</h2><span className={positive ? "positive" : "negative"}>{positive ? "↗ +" : "↘ "}{c.change24h.toFixed(2)}%<small>24H</small></span></div><div className="price-range"><span>{t.low} <b>{money(c.low24h)}</b></span><i /><span>{t.high} <b>{money(c.high24h)}</b></span></div><div className="metrics"><div><span>{t.trendBase} <small>MA200</small></span><b>{money(c.ma200)}</b><p><i className={c.trend} />{c.trend === "up" ? t.above : t.below}</p></div><div><span>{t.momentum} <small>RSI · 14 · {c.trend === "up" ? t.monthly : t.weekly}</small></span><b className="rsi-value">{c.rsi.toFixed(1)}</b><p>{c.rsi < 30 ? t.oversold : c.rsi > 70 ? t.overbought : t.neutral}</p></div><div><span>{t.sentiment} <small>F&G · / 100</small></span><b>{c.fear}</b><p>{fearLabel}</p></div></div><div className="formula"><span>{t.originalSignal} <b>{signed(c.sentimentDelta)} {t.points}</b></span><span>{t.cycleSignal} <b>{signed(c.cycleDelta)} {t.points}</b></span></div></article>
           </div>
           <div className="sentiment-source"><a href={market.meta.fearSourceUrl} target="_blank" rel="noopener noreferrer">{t.cmcSource} ↗</a><span>{t.updated} <time dateTime={market.meta.fearUpdatedAt}>{fearUpdatedLabel}</time> UTC+8</span><span>{t.binanceSameSource}</span></div>
+          <div className="sentiment-source wave-source"><a href="https://github.com/wolfyxbt/wolfy-wave-index" target="_blank" rel="noopener noreferrer">{t.waveSource}</a><span>WWI <b>{c.wwi.toFixed(3)}</b> · {c.wavePhase === "rising" ? t.waveRising : t.waveFalling}</span><span>{t.blockHeight} <b>{c.blockHeight.toLocaleString("en-US")}</b> · {market.meta.blockSource}</span></div>
         </section>
         <section className="history-section" id="history">
           <div className="section-head"><div><p className="eyebrow">MARKET PERSPECTIVE</p><h2>{t.chartTitle}<span>{t.chartSubtitle}</span></h2></div><p className="history-availability">{t.available}<b>{market.history[0].date} — {market.history.at(-1)!.date}</b><span>{total.toLocaleString(language === "zh" ? "zh-CN" : "en-US")} {t.observations}</span></p></div>

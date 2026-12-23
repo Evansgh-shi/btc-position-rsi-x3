@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "BTC 仓位仪表盘",
-  description: "RSI × 恐贪指数 × 标准正态分布的 BTC 动态仓位参考",
+  description: "以 50% 为中枢，结合 RSI、CMC 恐贪指数和狼波周期的 BTC 仓位参考",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

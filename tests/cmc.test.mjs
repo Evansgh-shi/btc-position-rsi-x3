@@ -1,8 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseCmcLatest,parseCmcHistory,fetchMarketJson} from '../lib/collect-market.mjs';
+import {parseCmcLatest,parseCmcHistory,fetchMarketJson,dailyBlockHeights} from '../lib/collect-market.mjs';
 
 const status={error_code:'0'};
+test('daily counts are anchored to the known day-end height with no missing days',()=>{
+  const first=Date.UTC(2009,0,3), anchor=Date.UTC(2024,3,20), day=86400000;
+  const n=(anchor-first)/day+1, count=840133, each=Math.floor(count/n);
+  const data=Array.from({length:n+1},(_,i)=>({asset:'btc',time:new Date(first+i*day).toISOString(),BlkCnt:String(i<n?each+Number(i<count%n):144)}));
+  const result=dailyBlockHeights({data});
+  assert.equal(result.get(anchor),840128);
+  assert.equal(result.get(anchor+day),840272);
+  assert.throws(()=>dailyBlockHeights({data:data.slice(1)}),/区块历史/);
+  assert.throws(()=>dailyBlockHeights({data,next_page_url:'https://example.com/page'}),/不完整/);
+});
 test('CMC live values retain the actual publication timestamp, not the daily timestamp',()=>{
   const body={status,data:{value:49,update_time:'2026-10-18T02:23:10.019Z',value_classification:'Neutral'}};
   assert.deepEqual(parseCmcLatest(body),{value:49,timestamp:Date.parse(body.data.update_time)/1000});
@@ -32,4 +42,13 @@ test('rate-limit retries are bounded and long Retry-After is not bypassed',async
   calls=0;
   await assert.rejects(()=>fetchMarketJson('https://example.com/',{fetcher:async()=>{calls++;return new Response('',{status:429,headers:{'retry-after':'60'}});},pause:async()=>assert.fail('must not retry early')}),/longer retry/);
   assert.equal(calls,1);
+});
+
+test('a transient connection error gets one retry',async()=>{
+  let calls=0;
+  const result=await fetchMarketJson('https://example.com/',{
+    fetcher:async()=>{if(++calls===1)throw new TypeError('fetch failed');return Response.json({ok:true});},
+    pause:async ms=>assert.equal(ms,1000)
+  });
+  assert.equal(calls,2);assert.deepEqual(result,{ok:true});
 });

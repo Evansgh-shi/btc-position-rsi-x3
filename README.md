@@ -1,17 +1,21 @@
 # BTC 动态仓位仪表盘
 
-一个基于 BTC 趋势、RSI、恐贪指数与标准正态分布累计概率的仓位参考网页。
+以 50% 为中枢，按 70/30 结合市场情绪和狼波周期的 BTC 仓位参考网页。
 
 ## 模型
 
 ```text
-Z = (100 − RSI(14) − 恐贪指数) × 0.03
-仓位 = Φ(Z)
+市场信号 = (100 − RSI(14) − 恐贪指数) / 100
+周期信号 = 1 − 2 × WWI
+参考仓位（%）= 50 + 3.5 × 市场信号 + 1.5 × 周期信号
 ```
 
 - 使用 200 日均线判断趋势。
 - 上涨趋势参考月线 RSI(14)。
 - 下跌趋势参考周线 RSI(14)。
+- 不再使用正态分布。两个信号分别限定在 −1 至 +1；仓位范围为 45%–55%。70/30 分配的是相对 50% 中枢的调节幅度。
+- 狼波按 [WolfyXBT 原版定义](https://github.com/wolfyxbt/wolfy-wave-index#计算公式)从 BTC 区块高度分段线性计算：相位为 `(h + 78,750) mod 210,000`，前 157,500 块从 0 线性升至 1，剩余 52,500 块线性降回 0。对应仓位贡献为 +1.5 至 −1.5 个百分点。周期阶段不是价格预测。
+- 当前高度来自 mempool.space，失败时查询 Blockstream。历史按 Coin Metrics 日度出块数量累计，以 mempool.space 验证的 2024-04-20 UTC 日末高度 840,128 为锚；日度数据发布滞后时用已结束日期的区块查询补齐。历史按日末高度计算，当前不使用模拟值。
 - BTC 价格和 K 线优先使用 Binance 公开数据。
 - 恐贪指数使用 CoinMarketCap 官方 Keyless Public API，无需账号或 API Key。币安客户端恐贪小组件同样从 CMC 同步；更新时刻不同仍可能短暂不同。
 - 使用币安官方公开行情专用域名 `data-api.binance.vision`，不可用时尝试主域名。
@@ -21,8 +25,8 @@ Z = (100 − RSI(14) − 恐贪指数) × 0.03
 - RSI 使用 Wilder RMA(14)，从 2017 年起的币安日线按 UTC 聚合周/月，包含计算点当期未收盘值。
 - MA200 使用计算点之前 200 个已收盘日线，历史计算不读取未来价格或恐贪值。
 - CMC 当前值使用 `/public-api/v3/fear-and-greed/latest` 的实时值和真实更新时间，历史使用 `/historical` 按 500 条分页获取的 UTC 日度数据；不把当前值回填到已结束的历史日期。
-- 价格保留 2018-10 起的完整区间；CMC 可用历史从 2023-06-29 开始，此前仓位、恐贪和 Z 值为 `null`，不补零、不混用 Alternative.me。当前点使用 CMC 实时读数。
-- 快照为 schema v3，拒绝旧版 Alternative.me 快照，使用独立的 CMC 浏览器缓存。行情和恐贪指数分别显示更新时间。
+- 价格保留 2018-10 起的完整区间；CMC 可用历史从 2023-06-29 开始，缺少 CMC 或区块数据的日期没有组合仓位，不补零、不混用其他指数。当前点使用 CMC 最新读数和实际链顶。
+- 快照为 schema v4，独立浏览器缓存，不接受正态分布版快照。
 - [币安小组件数据源说明](https://www.binance.com/en-TR/support/faq/detail/44741c6a1ff64008826761ee7598d774) · [CMC 官方接口说明](https://coinmarketcap.com/api/documentation/pro-api-reference/keyless-public-api)
 
 ## 在线访问
@@ -51,7 +55,7 @@ pnpm build
 构建产物位于 `dist/`。
 
 GitHub Pages 构建：`DEPLOY_TARGET=github pnpm build`；普通域名构建无需该变量。
-`pnpm test` 校验 Wilder RSI、正态 CDF、历史无未来数据与失效数据拒绝策略。
+`pnpm test` 校验 Wilder RSI、狼波周期锚点、70/30 权重与上下限、历史无未来数据与失效数据拒绝策略。
 构建还会逐项验证 HTML 引用的 CSS/JavaScript 文件是否存在。
 
 采集失败时工作流会停止发布，已有线上版本继续服务。快照刷新不会自动写入默认分支。
