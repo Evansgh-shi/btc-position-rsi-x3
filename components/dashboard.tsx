@@ -221,8 +221,30 @@ export default function Dashboard({ initialData }: { initialData: MarketData }) 
           <div className={`data-notice ${stale ? "stale" : ""}`} role="status"><i /><span>{stale ? t.stale : t.snapshot}<span className="notice-divider">/</span>{t.updated} <time>{updatedLabel}</time> <small>UTC+8</small>{error && <span className="notice-error"> · {t.refreshError}</span>}</span></div>
           <noscript><div className="data-notice stale">{t.noScript}</div></noscript>
           <div className="overview-grid">
-            <article className="gauge-card"><div className="card-kicker"><span><i className="card-dot" />{t.position}</span><i>ALLOCATION</i></div><Gauge value={c.position} language={language} /><div className="allocation"><span style={{ width: `${c.position}%` }} /></div><div className="allocation-label"><span><i className="allocation-dot" />BTC <b>{c.position.toFixed(1)}%</b></span><span><i />{t.cash} <b>{(100 - c.position).toFixed(1)}%</b></span></div><div className="gauge-footnote"><Icon name="layers" /><span>{t.gaugeNote}</span></div></article>
-            <article className="price-card"><div className="asset-line"><span className="coin">₿</span><div><b>Bitcoin <span>BTC</span></b><small>BTC / USDT · {t.spot}</small></div><i>BINANCE <span>↗</span></i></div><div className="price-line"><h2>{money(c.price)}</h2><span className={positive ? "positive" : "negative"}>{positive ? "↗ +" : "↘ "}{c.change24h.toFixed(2)}%<small>24H</small></span></div><div className="price-range"><span>{t.low} <b>{money(c.low24h)}</b></span><i /><span>{t.high} <b>{money(c.high24h)}</b></span></div><div className="metrics"><div><span>{t.trendBase} <small>MA200</small></span><b>{money(c.ma200)}</b><p><i className={c.trend} />{c.trend === "up" ? t.above : t.below}</p></div><div><span>{t.momentum} <small>RSI · 14 · {c.trend === "up" ? t.monthly : t.weekly}</small></span><b className="rsi-value">{c.rsi.toFixed(1)}</b><p>{c.rsi < 30 ? t.oversold : c.rsi > 70 ? t.overbought : t.neutral}</p></div><div><span>{t.sentiment} <small>F&G · / 100</small></span><b>{c.fear}</b><p>{fearLabel}</p></div></div><div className="formula"><span>{t.originalSignal} <b>{c.marketContribution.toFixed(2)} {t.points}</b></span><span>{t.cycleSignal} <b>{c.cycleContribution.toFixed(2)} {t.points}</b></span></div></article>
+            <article className="gauge-card">
+              <div className="card-kicker"><span><i className="card-dot" />{t.position}</span><span className="model-badge">{t.modelBadge}</span></div>
+              <Gauge value={c.position} language={language} />
+              <div className="allocation"><span style={{ width: `${c.position}%` }} /></div>
+              <div className="allocation-label"><span><i className="allocation-dot" />BTC <b>{c.position.toFixed(1)}%</b></span><span><i />{t.cash} <b>{(100 - c.position).toFixed(1)}%</b></span></div>
+              <div className="gauge-footnote"><Icon name="layers" /><span>{t.gaugeNote}</span></div>
+            </article>
+            <article className="price-card">
+              <div className="asset-line"><span className="coin">₿</span><div><b>Bitcoin <span>BTC</span></b><small>BTC / USDT · {t.spot}</small></div><i>BINANCE</i></div>
+              <div className="price-line"><h2>{money(c.price)}</h2><span className={positive ? "positive" : "negative"}>{positive ? "+" : ""}{c.change24h.toFixed(2)}%<small>24H</small></span></div>
+              <div className="price-range"><span>{t.low} <b>{money(c.low24h)}</b></span><i /><span>{t.high} <b>{money(c.high24h)}</b></span></div>
+              <div className="allocation-breakdown">
+                <div className="breakdown-head"><h3>{t.breakdown}</h3><a href="#method">{t.methodology}</a></div>
+                <div className="formula">
+                  <span>{t.originalSignal}<b>{c.marketContribution.toFixed(2)} {t.points}</b><progress max={80} value={c.marketContribution} aria-label={t.originalSignal} /></span>
+                  <span>{t.cycleSignal}<b>{c.cycleContribution.toFixed(2)} {t.points}</b><progress max={20} value={c.cycleContribution} aria-label={t.cycleSignal} /></span>
+                </div>
+              </div>
+            </article>
+          </div>
+          <div className="metrics">
+            <div><span>{t.trendBase} <small>MA200</small></span><b>{money(c.ma200)}</b><p><i className={c.trend} />{c.trend === "up" ? t.above : t.below}</p></div>
+            <div><span>{t.momentum} <small>RSI · 14 · {c.trend === "up" ? t.monthly : t.weekly}</small></span><b className="rsi-value">{c.rsi.toFixed(1)}</b><p>{c.rsi < 30 ? t.oversold : c.rsi > 70 ? t.overbought : t.neutral}</p></div>
+            <div><span>{t.sentiment} <small>F&amp;G · / 100</small></span><b>{c.fear}</b><p>{fearLabel}</p></div>
           </div>
           <div className="sentiment-source"><a href={market.meta.fearSourceUrl} target="_blank" rel="noopener noreferrer">{t.cmcSource} ↗</a><span>{t.updated} <time dateTime={market.meta.fearUpdatedAt}>{fearUpdatedLabel}</time> UTC+8</span><span>{t.binanceSameSource}</span></div>
           <div className="sentiment-source wave-source"><a href="https://github.com/wolfyxbt/wolfy-wave-index" target="_blank" rel="noopener noreferrer">{t.waveSource}</a><span>WWI <b>{c.wwi.toFixed(3)}</b> · {c.wavePhase === "rising" ? t.waveRising : t.waveFalling}</span><span>{t.blockHeight} <b>{c.blockHeight.toLocaleString("en-US")}</b> · {market.meta.blockSource}</span></div>
@@ -246,7 +268,7 @@ export default function Dashboard({ initialData }: { initialData: MarketData }) 
             <div className="chart-bottom"><span><i className="price-dot" />{t.price} <small>{t.leftAxis}</small></span><span><i className="position-dot" />{t.allocation} <small>{t.rightAxis}</small></span><p>{t.chartHint}</p></div>
           </article>
         </section>
-        <section className="method-section" id="method"><div className="method-copy"><p className="eyebrow">BEHIND THE NUMBER</p><h2>{t.methodTitle}</h2><p>{t.methodDescription}</p><span className="method-tag"><Icon name="shield" />{t.methodTag}</span></div><div className="steps"><div><i>01</i><span><b>{t.step1}</b><p>{t.step1Body}</p></span><Icon name="chart" /></div><div><i>02</i><span><b>{t.step2}</b><p>{t.step2Body}</p></span><Icon name="layers" /></div><div><i>03</i><span><b>{t.step3}</b><p>{t.step3Body}</p></span><Icon name="grid" /></div></div></section>
+        <section className="method-section" id="method"><div className="method-copy"><p className="eyebrow">BEHIND THE NUMBER</p><h2>{t.methodTitle}</h2><p>{t.methodDescription}</p><span className="method-tag"><Icon name="shield" />{t.methodTag}</span></div><div className="steps"><div><i>01</i><span><b>{t.step1}</b><p>{t.step1Body}</p></span><Icon name="chart" /></div><div><i>02</i><span><b>{t.step2}</b><p>{t.step2Body}</p></span><Icon name="layers" /></div><div><i>03</i><span><b>{t.step3}</b><p>{t.step3Body}</p><div className="equations"><code>A = 0.5 + arcsin(x / 70) / π</code><code>P (%) = 80 × A + 20 × (1 − WWI)</code></div></span><Icon name="grid" /></div></div></section>
       </main>
       <footer><div><b>POSITION <span>/ BTC</span></b><p>{t.sources}: {market.meta.priceSource} · {market.meta.fearSource}</p><p>{t.fearDate} {market.meta.fearUpdatedAt.slice(0, 10)} · {t.maNote}</p></div><span>{t.disclaimer}<br />{t.risk}</span></footer>
     </div>
