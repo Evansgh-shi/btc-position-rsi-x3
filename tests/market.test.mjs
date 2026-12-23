@@ -19,12 +19,13 @@ test("WWI hits the documented low, halving and high and repeats every 210k block
   assert.throws(()=>wolfyWave(-1),/区块/);
 });
 
-test("the blend preserves a 50% midpoint and a hard 45–55% range", () => {
-  assert.deepEqual(weightedAllocation(50,50,.5), {sentimentDelta:0,cycleDelta:0,position:50});
-  assert.deepEqual(weightedAllocation(0,0,0), {sentimentDelta:3.5,cycleDelta:1.5,position:55});
-  assert.deepEqual(weightedAllocation(100,100,1), {sentimentDelta:-3.5,cycleDelta:-1.5,position:45});
-  assert.equal(weightedAllocation(50,50,1).position,48.5);
-  assert.equal(weightedAllocation(0,0,.5).position,53.5);
+test("70/30 weights add directly without a fixed base, and use the full 0–100 scale", () => {
+  assert.deepEqual(weightedAllocation(0,0,0), {marketContribution:70,cycleContribution:30,position:100});
+  assert.deepEqual(weightedAllocation(100,100,1), {marketContribution:0,cycleContribution:0,position:0});
+  assert.deepEqual(weightedAllocation(50,50,.5), {marketContribution:35,cycleContribution:15,position:50});
+  assert.equal(weightedAllocation(0,0,1).position,70);
+  assert.equal(weightedAllocation(100,100,0).position,30);
+  assert.equal(weightedAllocation(20,60,.2).position,66);
 });
 
 function fixture() {
@@ -64,7 +65,7 @@ test('pre-CMC dates retain price but never contain fabricated allocation', () =>
   const f=fixture(), data=buildMarketData(f), first=data.meta.fearHistoryStart;
   const early=data.history.filter(p=>p.date<first);
   assert.ok(early.length>0);
-  for(const p of early){assert.ok(p.price>0);assert.equal(p.position,null);assert.equal(p.fear,null);assert.equal(p.sentimentDelta,null);assert.ok(Number.isFinite(p.wwi));}
+  for(const p of early){assert.ok(p.price>0);assert.equal(p.position,null);assert.equal(p.fear,null);assert.equal(p.marketContribution,null);assert.ok(Number.isFinite(p.wwi));}
   assert.ok(data.history.filter(p=>p.date>=first).every(p=>p.position!==null));
   const invalid=structuredClone(data);invalid.history[0].position=50;
   assert.equal(isMarketData(invalid),false);
@@ -78,7 +79,7 @@ test('current allocation uses live CMC value without rewriting completed daily h
   assert.equal(b.current.fear,49);
   assert.equal(b.current.position, weightedAllocation(b.current.rsi,49,b.current.wwi).position);
   assert.equal(b.meta.fearUpdatedAt,new Date(f.fearLatest.timestamp*1000).toISOString());
-  assert.equal(isMarketData({...b,meta:{...b.meta,schemaVersion:3}}),false);
+  assert.equal(isMarketData({...b,meta:{...b.meta,schemaVersion:4}}),false);
   assert.equal(isMarketData({...b,meta:{...b.meta,fearSourceId:'alternative'}}),false);
 });
 

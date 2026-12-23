@@ -9,4 +9,4 @@ console.log(JSON.stringify({ updatedAt: snapshot.meta.updatedAt, price: snapshot
   fear: snapshot.current.fear, fearSource: snapshot.meta.fearSource, fearUpdatedAt: snapshot.meta.fearUpdatedAt,
   fearHistoryStart: snapshot.meta.fearHistoryStart, allocationPoints: snapshot.history.filter(p=>p.position!==null).length,
   blockHeight: snapshot.current.blockHeight, wwi: snapshot.current.wwi,
-  sentimentDelta: snapshot.current.sentimentDelta, cycleDelta: snapshot.current.cycleDelta }));
+  marketContribution: snapshot.current.marketContribution, cycleContribution: snapshot.current.cycleContribution }));
