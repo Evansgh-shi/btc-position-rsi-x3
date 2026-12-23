@@ -10,11 +10,12 @@ export type MarketData = {
     schemaVersion: number; priceSource: string; fearSource: string; updatedAt: string;
     priceUpdatedAt: string; fearUpdatedAt: string; formula: string; endpoint: string;
     degraded: false; rsiMethod: string; fearSourceId: "cmc"; fearSourceUrl: string; fearHistoryStart: string;
-    modelId: "direct-linear-70-30-wwi"; blockSource: "mempool.space" | "blockstream.info"; blockObservedAt: string;
+    modelId: "arcsine-70-80-20-wwi"; blockSource: "mempool.space" | "blockstream.info"; blockObservedAt: string;
   };
 };
 export function isMarketData(value: unknown): value is MarketData;
 export function rsi(values: number[], period?: number): number | null;
+export function arcsineArea(signal: number): number;
 export function wolfyWave(height: number): { wwi: number; wavePhase: "rising" | "falling" };
 export function weightedAllocation(rsiValue: number, fear: number, wwi: number): { position: number; marketContribution: number; cycleContribution: number };
 export function buildMarketData(input: unknown): MarketData;

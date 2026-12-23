@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "BTC 仓位仪表盘",
-  description: "按 70/30 结合 RSI、CMC 恐贪指数和狼波周期的 BTC 仓位参考",
+  description: "使用反正弦积分与狼波周期按 80/20 加权的 BTC 仓位仪表盘",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
