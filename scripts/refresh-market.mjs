@@ -7,4 +7,6 @@ renameSync("public/data/market.json.tmp", "public/data/market.json");
 console.log(JSON.stringify({ updatedAt: snapshot.meta.updatedAt, price: snapshot.current.price,
   position: snapshot.current.position, rsi: snapshot.current.rsi, history: snapshot.history.length, endpoint: snapshot.meta.endpoint,
   fear: snapshot.current.fear, fearSource: snapshot.meta.fearSource, fearUpdatedAt: snapshot.meta.fearUpdatedAt,
-  fearHistoryStart: snapshot.meta.fearHistoryStart, allocationPoints: snapshot.history.filter(p=>p.position!==null).length }));
+  fearHistoryStart: snapshot.meta.fearHistoryStart, allocationPoints: snapshot.history.filter(p=>p.position!==null).length,
+  blockHeight: snapshot.current.blockHeight, wwi: snapshot.current.wwi,
+  sentimentDelta: snapshot.current.sentimentDelta, cycleDelta: snapshot.current.cycleDelta }));

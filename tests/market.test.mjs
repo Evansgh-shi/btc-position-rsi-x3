@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rsi, normalCdf, buildMarketData, isMarketData } from "../lib/market-model.mjs";
+import { rsi, wolfyWave, weightedAllocation, buildMarketData, isMarketData } from "../lib/market-model.mjs";
 
 test("Wilder RSI matches a reference series", () => {
   const series = [44.34,44.09,44.15,43.61,44.33,44.83,45.10,45.42,45.84,46.08,45.89,46.03,45.61,46.28,46.28,46.00];
@@ -10,10 +10,21 @@ test("Wilder RSI matches a reference series", () => {
   assert.equal(rsi(Array(20).fill(5)), 50);
 });
 
-test("normal CDF maps Z correctly and is symmetric", () => {
-  assert.ok(Math.abs(normalCdf(0) - .5) < 1e-6);
-  assert.ok(Math.abs(normalCdf(1.96) - .975002) < 1e-6);
-  assert.ok(Math.abs(normalCdf(-1.96) + normalCdf(1.96) - 1) < 1e-6);
+test("WWI hits the documented low, halving and high and repeats every 210k blocks", () => {
+  assert.deepEqual(wolfyWave(761250), {wwi:0,wavePhase:"rising"});
+  assert.deepEqual(wolfyWave(840000), {wwi:.5,wavePhase:"rising"});
+  assert.deepEqual(wolfyWave(918750), {wwi:1,wavePhase:"falling"});
+  assert.deepEqual(wolfyWave(945000), {wwi:.5,wavePhase:"falling"});
+  assert.deepEqual(wolfyWave(971250), wolfyWave(761250));
+  assert.throws(()=>wolfyWave(-1),/区块/);
+});
+
+test("the blend preserves a 50% midpoint and a hard 45–55% range", () => {
+  assert.deepEqual(weightedAllocation(50,50,.5), {sentimentDelta:0,cycleDelta:0,position:50});
+  assert.deepEqual(weightedAllocation(0,0,0), {sentimentDelta:3.5,cycleDelta:1.5,position:55});
+  assert.deepEqual(weightedAllocation(100,100,1), {sentimentDelta:-3.5,cycleDelta:-1.5,position:45});
+  assert.equal(weightedAllocation(50,50,1).position,48.5);
+  assert.equal(weightedAllocation(0,0,.5).position,53.5);
 });
 
 function fixture() {
@@ -23,7 +34,9 @@ function fixture() {
   const fearItems = Array.from({length:400}, (_, i) => ({timestamp:String((start+(count-1-i)*day)/1000),value:String(30+i%40)}));
   const ticker = {lastPrice:daily.at(-1)[4],priceChangePercent:'1.2',highPrice:'60000',lowPrice:'40000',closeTime:now};
   const fearLatest={timestamp:now/1000,value:30};
-  return { daily, fearItems, fearLatest, ticker, fetchedAt:now, endpoint:'test' };
+  const blockHeights=new Map(daily.slice(0,-1).map(([time],i)=>[time,800000+144*i]));
+  const chainTip={height:800000+144*(count-1),observedAt:now,source:'mempool.space'};
+  return { daily, fearItems, fearLatest, blockHeights, chainTip, ticker, fetchedAt:now, endpoint:'test' };
 }
 
 test("historical positions do not use future prices or fear values", () => {
@@ -44,13 +57,14 @@ test("invalid, stale or missing data cannot become a valid position", () => {
   assert.equal(isMarketData({meta:{degraded:true}}), false);
   assert.throws(() => buildMarketData({...f,fearLatest:{...f.fearLatest,timestamp:f.fearLatest.timestamp-7201}}), /当前恐贪/);
   assert.throws(() => buildMarketData({...f,fearLatest:{...f.fearLatest,timestamp:f.fearLatest.timestamp+1}}), /当前恐贪/);
+  assert.throws(() => buildMarketData({...f,chainTip:{...f.chainTip,observedAt:0}}), /区块数据/);
 });
 
 test('pre-CMC dates retain price but never contain fabricated allocation', () => {
   const f=fixture(), data=buildMarketData(f), first=data.meta.fearHistoryStart;
   const early=data.history.filter(p=>p.date<first);
   assert.ok(early.length>0);
-  for(const p of early){assert.ok(p.price>0);assert.equal(p.position,null);assert.equal(p.fear,null);assert.equal(p.z,null);}
+  for(const p of early){assert.ok(p.price>0);assert.equal(p.position,null);assert.equal(p.fear,null);assert.equal(p.sentimentDelta,null);assert.ok(Number.isFinite(p.wwi));}
   assert.ok(data.history.filter(p=>p.date>=first).every(p=>p.position!==null));
   const invalid=structuredClone(data);invalid.history[0].position=50;
   assert.equal(isMarketData(invalid),false);
@@ -62,8 +76,21 @@ test('current allocation uses live CMC value without rewriting completed daily h
   const b=buildMarketData(f);
   assert.deepEqual(a.history.slice(0,-1),b.history.slice(0,-1));
   assert.equal(b.current.fear,49);
-  assert.ok(Math.abs(b.current.position-normalCdf((100-b.current.rsi-49)*.03)*100)<1e-10);
+  assert.equal(b.current.position, weightedAllocation(b.current.rsi,49,b.current.wwi).position);
   assert.equal(b.meta.fearUpdatedAt,new Date(f.fearLatest.timestamp*1000).toISOString());
-  assert.equal(isMarketData({...b,meta:{...b.meta,schemaVersion:2}}),false);
+  assert.equal(isMarketData({...b,meta:{...b.meta,schemaVersion:3}}),false);
   assert.equal(isMarketData({...b,meta:{...b.meta,fearSourceId:'alternative'}}),false);
+});
+
+test('missing historical heights stay missing and a new tip updates only the latest point', () => {
+  const f=fixture(), time=f.daily.at(-4)[0], date=new Date(time).toISOString().slice(0,10);
+  f.blockHeights.delete(time);
+  const a=buildMarketData(f), gap=a.history.find(p=>p.date===date);
+  assert.ok(gap.fear>0);assert.equal(gap.wwi,null);assert.equal(gap.position,null);
+  f.chainTip.height+=2;
+  const b=buildMarketData(f);
+  assert.deepEqual(a.history.slice(0,-1), b.history.slice(0,-1));
+  assert.notEqual(a.current.position,b.current.position);
+  const fake=structuredClone(b);fake.current.wwi+=.1;
+  assert.equal(isMarketData(fake),false);
 });
