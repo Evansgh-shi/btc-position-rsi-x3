@@ -32,12 +32,13 @@ export default {
         "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store",
       } });
     }
-    const asset = ASSETS[url.pathname === "/" ? "/index.html" : url.pathname];
+    const asset = ASSETS[url.pathname] ?? ASSETS[`${url.pathname.replace(/\/$/, "")}/index.html`];
     if (!asset) return new Response("Not found", {status:404});
     const bytes = Uint8Array.from(atob(asset.body), c => c.charCodeAt(0));
     return new Response(request.method === "HEAD" ? null : bytes, {headers:{
       "Content-Type": asset.type,
       "Cache-Control": url.pathname.startsWith("/_next/static/") ? "public, max-age=31536000, immutable" : "no-cache",
+      ...(url.pathname === "/data/sp500.json" ? { "Access-Control-Allow-Origin": "*" } : {}),
     }});
   },
 };

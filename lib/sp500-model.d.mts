@@ -1,0 +1,14 @@
+export type RuleId = "normal" | "wait" | "five" | "ten" | "fifteen" | "twenty";
+export type CashRule = { id: RuleId; from: number | null; daily: number; release: number };
+export type PricePoint = { date: string; close: number };
+export type Valuation = { cape: number; capeMonth: string; close: number; closeDate: string; high: number; highDate: string; lastHighReset: string | null; lastCapeResetMonth: string | null; checkedAt: string };
+export const CAPE_LIMIT: number;
+export const WINDOW: number;
+export const DAILY_BUDGET: number;
+export const CAPE_SOURCE: string;
+export const CLOSE_SOURCE: string;
+export const CASH_RULES: CashRule[];
+export function drawdownPct(close: number, high: number): number;
+export function cashRule(cape: number, close: number, high: number): CashRule;
+export function priceReferences(rows: PricePoint[]): Pick<Valuation, "close" | "closeDate" | "high" | "highDate" | "lastHighReset">;
+export function isValuation(value: unknown): value is Valuation;
