@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync, renameSync } from "node:fs";
 import { collectMarketData } from "../lib/collect-market.mjs";
+import { refreshSp500 } from "./refresh-sp500.mjs";
 const snapshot = await collectMarketData();
 mkdirSync("public/data", { recursive: true });
 writeFileSync("public/data/market.json.tmp", JSON.stringify(snapshot));
@@ -10,3 +11,4 @@ console.log(JSON.stringify({ updatedAt: snapshot.meta.updatedAt, price: snapshot
   fearHistoryStart: snapshot.meta.fearHistoryStart, allocationPoints: snapshot.history.filter(p=>p.position!==null).length,
   blockHeight: snapshot.current.blockHeight, wwi: snapshot.current.wwi,
   marketContribution: snapshot.current.marketContribution, cycleContribution: snapshot.current.cycleContribution }));
+await refreshSp500().catch(error => console.warn("S&P 500 refresh failed; retaining its last snapshot:", error.message));

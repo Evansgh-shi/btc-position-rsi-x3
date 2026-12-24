@@ -2,6 +2,10 @@
 
 按 80/20 结合反正弦市场信号和狼波周期的 BTC 仓位参考网页。
 
+## 标普 500 估值页
+
+`/sp500/` 独立显示 Shiller 月度 CAPE（[Flash Finance US](https://flashfinanceusa.com/data/markets/shiller-pe-cape-ratio/)）、CAPE 阈值、最新收盘、过去 252 个交易日最高收盘与回撤（[FRED](https://fred.stlouisfed.org/series/SP500)），不发布历史价格序列。CAPE 低于 35 倍每日投入 $50，并释放全部剩余储备；否则按 0%、5%、10%、15%、20% 的回撤下限分档，每日投入 $0/$25/$50/$50/$50，释放剩余储备 0%/20%/50%/70%/100%。档位可在浏览器中手动标记；当出现新 252 日收盘高点或 CAPE 跌破 35 后重置，不下单。月度最新值可能修订。可单独运行 `node scripts/refresh-sp500.mjs`，原有行情发布管道也会尝试刷新，失败则保留最后快照。
+
 ## 模型
 
 ```text
