@@ -4,9 +4,15 @@
 
 ## 标普 500 估值页
 
-`/sp500/` 独立显示 Shiller 月度 CAPE（[Flash Finance US](https://flashfinanceusa.com/data/markets/shiller-pe-cape-ratio/)）、CAPE 阈值、最新收盘、过去 252 个交易日最高收盘与回撤（[FRED](https://fred.stlouisfed.org/series/SP500)），不发布历史价格序列。CAPE 低于 35 倍每日投入 $50，并释放全部剩余储备；否则按 0%、5%、10%、15%、20% 的回撤下限分档，每日投入 $0/$25/$50/$50/$50，释放剩余储备 0%/20%/50%/70%/100%。档位可在浏览器中手动标记；当出现新 252 日收盘高点或 CAPE 跌破 35 后重置，不下单。月度最新值可能修订。可单独运行 `node scripts/refresh-sp500.mjs`，原有行情发布管道也会尝试刷新，失败则保留最后快照。
+`/sp500/` 独立显示 Shiller 月度 CAPE（[Flash Finance US](https://flashfinanceusa.com/data/markets/shiller-pe-cape-ratio/)）、CAPE 阈值、最新收盘、过去 252 个交易日最高收盘与回撤（[FRED](https://fred.stlouisfed.org/series/SP500)），不发布历史价格序列。CAPE 低于 35 时为 2x、释放全部剩余储备；否则按 0%、5%、10%、15%、20% 的回撤下限，定投分别为 0x/1x/2x/2x/2x，释放剩余储备 0%/20%/50%/70%/100%。1x 是半档，2x 是原常规档。每档每轮只释放一次，重新达到 252 日最高收盘或 CAPE 跌破 35 后重置。页面不记录购买或显示投资金额。月度最新值可能修订。可单独运行 `node scripts/refresh-sp500.mjs`，原有行情发布管道也会尝试刷新，失败则保留最后快照。
 
-## 模型
+## HYPE 估值页
+
+`/hype/` 以 [CoinGecko 每日流通市值及价格](https://www.coingecko.com/en/coins/hyperliquid/historical_data) 和 [DefiLlama Hyperliquid 协议收入](https://defillama.com/protocol/hyperliquid) 的同名 UTC 日期对齐，不使用 FDV。以过去 30、90 天日均收入及 365 天指数加权日均收入（半衰期 60 天）各乘 365，分别作为三个收入倍数的分母，分子为当日流通市值。三者等权，取连续 365 日综合倍数排名，不在自然年重置。窗口含最新完整日，需 729 天收入；并列值取平均名次，百分位为 (名次−1)/364，≤20% 低估、>70% 高估，其他为合理。图上三条虚线用当前窗口线性插值分位数，不用于历史回测。
+
+独立观察项不参与倍数：Hyperliquid Perps 未平仓量除以 DefiLlama 同日链上 OI 总计；Hyperliquid 链的 USDC 余额及其 7、30 天净变化（净流入代理，非交易所存提款明细）；Yahoo Finance 报价的 [CME 联邦基金期货](https://www.cmegroup.com/markets/interest-rates/stirs/30-day-federal-fund/specs) 以 100 减交割月报价，展示 1/3/6/12 个月后各月隐含利率。运行 `node scripts/refresh-hype.mjs` 或沿用已有行情更新流程，按来源保留最近有效结果及其日期。缺失时不补零；日期过旧会显示提示。
+
+## BTC 模型
 
 ```text
 x = clip(100 − RSI(14) − 恐贪指数, −70, 70)

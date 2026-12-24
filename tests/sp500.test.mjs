@@ -5,9 +5,10 @@ import { parseCape, parseCloses } from "../scripts/refresh-sp500.mjs";
 
 test("CAPE overrides drawdown below 35; high-valuation tiers include their lower boundaries", () => {
   assert.equal(cashRule(34.99, 100, 100).id, "normal");
-  for (const [close, daily, release] of [[95.01,0,0],[95,25,20],[90.01,25,20],[90,50,50],[85,50,70],[80,50,100]]) {
+  assert.equal(cashRule(34.99, 100, 100).multiple, 2);
+  for (const [close, daily, release] of [[95.01,0,0],[95,1,20],[90.01,1,20],[90,2,50],[85,2,70],[80,2,100]]) {
     const rule = cashRule(35, close, 100);
-    assert.deepEqual([rule.daily,rule.release],[daily,release]);
+    assert.deepEqual([rule.multiple,rule.release],[daily,release]);
   }
   assert.equal(drawdownPct(95,100),5);
   assert.equal([.2,.5,.7,1].reduce((left,release) => left*(1-release),10000),0);
