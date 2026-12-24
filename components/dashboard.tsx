@@ -232,8 +232,8 @@ export default function Dashboard({ initialData }: { initialData: MarketData }) 
     <a className="skip-link" href="#overview">{t.skip}</a>
     <aside className="sidebar">
       <a className="brand" href="#overview"><span className="brand-mark">₿</span><span><b>POSITION</b><small>BITCOIN OBSERVATORY</small></span></a>
-      <div className="sidebar-label">{t.workspace} <span>01 — 03</span></div>
-      <nav className="side-nav" aria-label={t.navigation}>{sections.map(item => <a key={item.id} href={`#${item.id}`} aria-label={t[item.id]} title={t[item.id]} aria-current={section === item.id ? "location" : undefined} onClick={() => setSection(item.id)}><Icon name={item.icon} /><span>{t[item.id]}</span><i /></a>)}<a href={`${process.env.NEXT_PUBLIC_BASE_PATH || ""}/sp500/`} aria-label={t.sp500} title={t.sp500}><Icon name="arrow" /><span>{t.sp500}</span></a></nav>
+      <div className="sidebar-label">{t.workspace} <span>01 — 05</span></div>
+      <nav className="side-nav" aria-label={t.navigation}>{sections.map(item => <a key={item.id} href={`#${item.id}`} aria-label={t[item.id]} title={t[item.id]} aria-current={section === item.id ? "location" : undefined} onClick={() => setSection(item.id)}><Icon name={item.icon} /><span>{t[item.id]}</span><i /></a>)}<a href={`${process.env.NEXT_PUBLIC_BASE_PATH || ""}/sp500/`} aria-label={t.sp500} title={t.sp500}><b className="asset-symbol">SP</b><span>{t.sp500}</span></a><a href={`${process.env.NEXT_PUBLIC_BASE_PATH || ""}/hype/`} aria-label={t.hype} title={t.hype}><b className="asset-symbol">HY</b><span>{t.hype}</span></a></nav>
       <div className="sidebar-bottom"><span className="small-bitcoin">₿</span><b>{t.motto}</b><p>{t.signals}</p><div><Icon name="shield" /><span>{t.transparent}</span></div></div>
     </aside>
     <div className="main-content">
