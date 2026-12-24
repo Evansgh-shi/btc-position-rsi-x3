@@ -7,7 +7,7 @@ import "./gold.css";
 
 export const metadata:Metadata = {
   title:"黄金估值 | XAU/USD",
-  description:"查看私人投资黄金相对全球股债及广义货币的估值，跟踪美国实际利率与央行购金，并模拟配置情景。"
+  description:"根据 CAPE 半修正、完全修正与美国 M2 的滚动 20 年分位，查看五档动态黄金估值区间和各因子贡献。"
 };
 
 export default function GoldPage() {

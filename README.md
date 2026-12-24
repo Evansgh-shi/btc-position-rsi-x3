@@ -4,12 +4,11 @@
 
 ## 黄金估值页
 
-`/gold/` 展示 XAU/USD 与两种独立口径。私人投资黄金只计金条金币、黄金 ETF 和 OTC（估算），不含官方储备、首饰及工业用金。每吨 = 1,000,000 ÷ 31.1034768 金衡盎司。
+`/gold/` 采用 20 年滚动的 80 个季度数据。每个观察季度的季末月均金价匹配上一季度的美国股票市值、Shiller CAPE 和美国 M2；当前现货价匹配最近可用的完整宏观季度。共同的固定黄金存量及基准 CAPE 在相对比较中抵消。三种分母为美股市值 / √CAPE（40%）、美股市值 / CAPE（30%）、M2（30%）。巴菲特指标为美国公开交易股票市值 / 名义 GDP，仅作参考。
 
-- 配置情景：配置比例 ×（全球股票市值 + 债券未偿额）÷ 私人投资金盎司数。用 1.5%、2%、2.5%、3%、3.5% 分档，2%–3% 是情景假设而非历史置信区间。输入改变时重算，价格只影响所在档位。
-- 四因子压力（实验）：投资金市值/股债 40%，投资金市值/全球广义货币 25%，美国 10 年期实际利率 20%，央行及其他官方机构净购买/矿产金 15%（反向）。各自按 2015–2025 年度样本排序，在相邻样本的序位间插值并限制到 0–100，再按权重相加。分数本身不是历史分位，≤20、>70 是观察阈值，不是买卖信号。
-- 固定参考样本：私人投资金按 62,400 吨近似，[Voima](https://www.voimagold.com/charts/) 的 12 月黄金均价及广义货币、[SIFMA 2026 年鉴](https://www.sifma.org/research/reports/fact-book) 表 1 与表 3 年末全球总额、[FRED DFII10](https://fred.stlouisfed.org/series/DFII10) 年末最后可用值、[WGC 年报](https://www.gold.org/goldhub/research/gold-demand-trends) 次年报告对上年的修订值（2025 使用当年年报）。样本少、频率不同，不是历史交易回测。
-- `node scripts/refresh-gold.mjs` 或 GitHub Pages 原行情更新流程采集 [Gold API 现货](https://gold-api.com/assets/gold)、实际利率、[WGC 存量](https://www.gold.org/goldhub/data/how-much-gold)、同一供需报告最近四季或全年合计、Voima 货币及 SIFMA 股债。低频来源成功后当日不重复拉取；失败时沿用最近有效数据和原始日期。浏览器每 5 分钟检查快照。情景控件只影响本页，不写入行情。
+历史比值乘以对应的当期分母得到可比金价。对每个因子计算不高于现价的样本比例，再加权求和。按从低至高累加每个样本的权重，首次达到 10、20、70、90 分的最低美分报价即四条分界线。五个区间均含下限、不含上限；单项 P20–P70 为线性插值分位。页面提供四个本地情景滑杆，不产生交易指令。
+
+运行 `node scripts/refresh-gold.mjs` 或使用现有发布流程。现货取 [Gold API](https://gold-api.com/assets/gold)，历史取 [World Bank / DataHub](https://datahub.io/core/gold-prices) 和 [Shiller PE10](https://github.com/datasets/s-and-p-500)，美国 [公开交易股票市值](https://fred.stlouisfed.org/series/BOGZ1FL883164113Q)、[M2](https://fred.stlouisfed.org/series/M2SL)、[GDP](https://fred.stlouisfed.org/series/GDP) 统一为万亿美元。季度样本每日检查，缺少完整数据时保留最近有效窗口并显示日期；浏览器每五分钟检查快照。数据可能修订，本页不作历史交易回测。
 
 ## 标普 500 估值页
 

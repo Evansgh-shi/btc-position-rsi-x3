@@ -1,134 +1,103 @@
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { isGold, calculateGold } from "../lib/gold-model.mjs";
+import { isGold, calculateGold, denominators, WINDOW, quarterName, quarterOf } from "../lib/gold-model.mjs";
 
-const file = "public/data/gold.json";
-const published = "https://evansgh-shi.github.io/btc-position-rsi-x3/data/gold.json";
-const trends = "https://www.gold.org/goldhub/research/gold-demand-trends";
-const plain = html => html.replace(/<script[^>]*>[\s\S]*?<\/script>/gi," ").replace(/<[^>]+>/g," ").replace(/&(?:nbsp|emsp);/g," ").replace(/\s+/g," ");
-const num = s => Number(s.replaceAll(",",""));
-const day = 86400000;
-
-export function parseStock(html) {
-  const t=plain(html);
-  const [,q,y] = t.match(/Total above-ground stock \(end-Q([1-4]) (20\d\d)\)/i) ?? [];
-  const tonnes = re => {
-    const value=t.match(re)?.[1];
-    if (!value) throw new Error("Missing gold holding category");
-    return num(value);
-  };
-  if (!y) throw new Error("Missing holdings date");
-  return {period:y+"-Q"+q, bars:tonnes(/Bars and coins:\s*~?([\d,]+)t/i),
-    etf:tonnes(/Gold ETFs:\s*~?([\d,]+)t/i),otc:tonnes(/OTC:\s*~?([\d,]+)t/i)};
-}
-
-export function parseMarkets(html) {
-  const t=plain(html);
-  const read = label => t.match(new RegExp(label+"[^$]{1,105}\\$([\\d.]+) trillion in (20\\d\\d)","i"));
-  const bonds=read("global fixed income debt outstanding"),equity=read("global equity market capitalization");
-  if (!bonds || !equity || bonds[2]!==equity[2]) throw new Error("Missing matching SIFMA totals");
-  return {year:+bonds[2], equity:+equity[1], bonds:+bonds[1]};
-}
-
-export function parseMoney(html) {
-  const rows=html.replace(/\\+n/g,"\n").split("month,world_usd_tn,gold_usd_oz,world_money_in_gold_mt")[1];
-  if (!rows) throw new Error("Missing VTMI series");
-  const latest=rows.split("\n").slice(1);
-  let point;
-  for (const row of latest) {
-    if (!/^20\d\d-\d\d,[\d.]+,[\d.]+,[\d.]+$/.test(row)) break;
-    const [month,value]=row.split(",");
-    point = {month,value:+value};
-  }
-  if (!point) throw new Error("Missing global money");
-  return point;
-}
-
-export function parseReal(csv) {
-  const [header,...lines]=csv.trim().split(/\r?\n/);
-  if (!/^(?:observation_date|DATE),DFII10$/.test(header)) throw new Error("Not DFII10");
-  const last=lines.reverse().find(row=>/^\d{4}-\d\d-\d\d,-?\d+(\.\d+)?$/.test(row));
-  if (!last) throw new Error("No real yields");
-  const [date,value]=last.split(",");
-  return {date,value:+value};
-}
-
-export function parseFlow(html) {
-  const table = plain(html.match(/<table\b[^>]*>[\s\S]*?<\/table>/i)?.[0] ?? "");
-  const annual=table.match(/^\s*(20\d\d) (20\d\d) Annual/i);
-  const quarters=[...table.matchAll(/Q([1-4])['’](\d\d)/g)].map(([,q,y])=>[2000+Number(y),Number(q)]);
-  const [year,q]=quarters.at(-1) ?? [];
-  const period=annual?annual[2]+"-Q4":year+"-Q"+q;
-  if (annual ? +annual[1]+1!==+annual[2] : quarters.length!==5 || quarters.some(([y,n],i)=>y*4+n!==year*4+q-4+i))
-    throw new Error("Expected annual totals or five consecutive quarters");
-  const trailing = pattern => {
-    const line=table.match(pattern)?.[1]?.trim().split(/\s+/).map(num);
-    if (!line || line.length<(annual?2:5)) throw new Error("Missing WGC series");
-    return annual ? line[1] : +line.slice(1,5).reduce((a,b)=>a+b,0).toFixed(2);
-  };
-  return {period, mine:trailing(/Mine production\s+([0-9,.\s-]+)/i),
-    net:trailing(/Central banks? (?:&amp;|and|&) other (?:institutions|inst\.)\s+([0-9,.\s-]+)/i)};
-}
+const file="public/data/gold.json";
+const published="https://evansgh-shi.github.io/btc-position-rsi-x3/data/gold.json";
+const feeds=["BOGZ1FL883164113Q","M2SL","GDP"];
+const urls=[
+  ...feeds.map(id=>"https://fred.stlouisfed.org/graph/fredgraph.csv?id="+id+"&cosd=2005-01-01"),
+  "https://raw.githubusercontent.com/datasets/s-and-p-500/main/data/data.csv",
+  "https://raw.githubusercontent.com/datasets/gold-prices/main/data/monthly.csv"
+];
 
 async function get(url) {
-  const r=await fetch(url,{signal:AbortSignal.timeout(18000),headers:{"User-Agent":"Mozilla/5.0 (compatible; valuation-dashboard/1)"}});
+  const r=await fetch(url,{signal:AbortSignal.timeout(16000),headers:{"User-Agent":"Mozilla/5.0 (compatible; valuation-dashboard/1)"}});
   if (!r.ok) throw new Error(new URL(url).hostname+" HTTP "+r.status);
   return r.text();
 }
 
-async function flowReport() {
-  const index=await get(trends);
-  const path=index.match(/href="(\/goldhub\/research\/gold-demand-trends\/gold-demand-trends-(?:q[1-4]|full-year)-20\d\d)"/)?.[1];
-  if (!path) throw new Error("Missing WGC report");
-  return parseFlow(await get("https://www.gold.org"+path));
+export function series(csv,column) {
+  const [first,...lines]=csv.trim().split(/\r?\n/);
+  const headers=first.replace(/^\uFEFF/,"").split(",");
+  const col=headers.indexOf(column);
+  if (col<1 || !/^(observation_date|date)$/i.test(headers[0])) throw new Error("Wrong data series: "+column);
+  const values=new Map();
+  for (const line of lines) {
+    const parts=line.split(",");
+    const month=parts[0].slice(0,7);
+    if (!/^\d{4}-(0[1-9]|1[012])(?:-01)?$/.test(parts[0]) || values.has(month)) throw new Error("Unexpected month: "+month);
+    const value=Number(parts[col]);
+    if (Number.isFinite(value) && value>0) values.set(month,value);
+  }
+  return values;
+}
+function month(q,offset=0) {
+  return new Date(Date.UTC(Math.floor(q/4),3*(q%4)+offset,1)).toISOString().slice(0,7);
 }
 
-const sources = {
-  spot:async()=>{
-    const x=JSON.parse(await get("https://api.gold-api.com/price/XAU"));
-    if (x.symbol!=="XAU" || x.currency!=="USD") throw new Error("Wrong quote");
-    return {price:x.price,asOf:new Date(x.updatedAt).toISOString()};
-  },
-  real:async()=>parseReal(await get("https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10&cosd="+new Date(Date.now()-45*day).toISOString().slice(0,10))),
-  money:async()=>parseMoney(await get("https://www.voimagold.com/charts/")),
-  stock:async()=>parseStock(await get("https://www.gold.org/goldhub/data/how-much-gold")),
-  flow:flowReport,
-  markets:async()=>parseMarkets(await get("https://www.sifma.org/research/reports/fact-book"))
-};
-const stamp = x => x?.asOf ?? x?.date ?? x?.month ?? x?.period ?? x?.year;
+export function buildWindow([equities,money,gdp,capes,gold],date) {
+  const macro=q=>({
+    equity:equities.get(month(q))/1e6,
+    m2:money.get(month(q,2))/1000,
+    cape:capes.get(month(q,2))
+  });
+  // A quarter-end gold observation is paired with the preceding quarter's
+  // equity, M2 and CAPE. Current spot never enters the historical sample.
+  const latest=quarterOf(date)-1;
+  for(let end=latest;end>=latest-2;end--) {
+    const current=macro(end);
+    const output=gdp.get(month(end))/1000;
+    if (![...Object.values(current),output,gold.get(month(end,2))].every(v=>Number.isFinite(v)&&v>0)) continue;
+    const today=denominators(current);
+    const levels=[[],[],[]];
+    for(let q=end-WINDOW;q<end;q++) {
+      const historic=denominators(macro(q));
+      const price=gold.get(month(q+1,2));
+      if (!price) throw new Error("Missing gold month "+month(q+1,2));
+      levels.forEach((a,i)=>a.push(+(price*today[i]/historic[i]).toFixed(6)));
+    }
+    levels.forEach(a=>a.sort((a,b)=>a-b));
+    return { period:quarterName(end), ...current, gdp:output, levels };
+  }
+  throw new Error("No complete recent quarter");
+}
+
+async function collectWindow() {
+  const names=[...feeds,"PE10","Price"];
+  return buildWindow(await Promise.all(urls.map(async (url,i)=>series(await get(url),names[i]))),new Date());
+}
+async function collectSpot() {
+  const x=JSON.parse(await get("https://api.gold-api.com/price/XAU"));
+  if (x.symbol!=="XAU" || x.currency!=="USD" || !(x.price>0) || !Number.isFinite(x.price)) throw new Error("Wrong quote");
+  return {price:+x.price.toFixed(2),asOf:new Date(x.updatedAt).toISOString()};
+}
 export async function refreshGold() {
-  let prior;
-  try { prior=JSON.parse(readFileSync(file,"utf8")); } catch { /* Initial collection. */ }
-  if (!isGold(prior)) prior=null;
-  if (process.env.GITHUB_ACTIONS) {
+  const local=JSON.parse(readFileSync(file,"utf8"));
+  let prior=isGold(local)?local:null;
+  if(process.env.GITHUB_ACTIONS) {
     try {
       const last=JSON.parse(await get(published));
       if (isGold(last) && (!prior || last.checkedAt>prior.checkedAt)) prior=last;
-    } catch { /* Initial release or temporarily unavailable Pages. */ }
+    } catch { /* The validated export can also seed a release. */ }
   }
-  const next={...prior,version:1};
-  const refreshed=[];
-  // Check slower sources daily; always refresh spot. A failed source keeps its original observation date.
-  const needMacro = !prior || prior.macroCheckedOn!==new Date().toISOString().slice(0,10);
-  const keys=Object.keys(sources).filter(key=>needMacro || key==="spot" || key==="real");
-  const results=await Promise.allSettled(keys.map(k=>sources[k]()));
-  next.checkedAt=new Date().toISOString();
-  results.forEach((result,i)=>{
-    const key=keys[i];
-    if (result.status==="rejected") return console.warn("Gold "+key+":",result.reason.message);
-    const value=result.value;
-    if (prior && (stamp(value)<stamp(prior[key]) || !isGold({...next,[key]:value}))) {
-      console.warn("Gold: invalid or regressing "+key);
-      return;
-    }
-    next[key]=value;
-    refreshed.push(key);
-  });
-  if (needMacro && ["markets","money","stock","flow"].every(k=>refreshed.includes(k))) next.macroCheckedOn=next.checkedAt.slice(0,10);
-  if (!isGold(next)) throw new Error("Incomplete gold snapshot: "+refreshed.join(","));
-  writeFileSync(file+".tmp", JSON.stringify(next,null,2)+"\n");
+  const today=new Date().toISOString().slice(0,10);
+  const needWindow=prior?.windowCheckedOn!==today;
+  const [quote,history]=await Promise.allSettled([collectSpot(),needWindow?collectWindow():null]);
+  const next={...prior,version:2,checkedAt:new Date().toISOString()};
+  if (history.status==="rejected") console.warn("Gold history:",history.reason.message);
+  else if(history.value && (!prior || history.value.period>=prior.window.period)) {
+    next.window=history.value;
+    next.windowCheckedOn=today;
+  }
+  if (quote.status==="rejected") console.warn("Gold spot:",quote.reason.message);
+  else if(quote.value.asOf<=next.checkedAt && (!prior || quote.value.asOf>=prior.spot.asOf)) next.spot=quote.value;
+  // Reuse the previous on-disk quote only during the v1 to v2 migration.
+  if (!next.spot && local.version===1 && local.spot) next.spot={...local.spot,price:+local.spot.price.toFixed(2)};
+  if (!isGold(next)) throw new Error("No complete gold snapshot");
+  writeFileSync(file+".tmp",JSON.stringify(next)+"\n");
   renameSync(file+".tmp",file);
-  const model=calculateGold(next);
-  console.log(JSON.stringify({gold:next.spot, refreshed, score:model.score, cuts:model.cuts}));
+  const {score,cuts,factors}=calculateGold(next);
+  console.log(JSON.stringify({gold:next.spot,quarter:next.window.period,score,cuts,factors}));
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) await refreshGold();

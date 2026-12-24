@@ -1,41 +1,46 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { calculateGold, CUTS, WEIGHTS, isGold, type GoldData } from "../lib/gold-model.mjs";
+import { calculateGold, isGold, quarterIndex, quarterName, quarterOf, CUTS, WEIGHTS, WINDOW, type GoldData } from "../lib/gold-model.mjs";
 
-const base = process.env.NEXT_PUBLIC_BASE_PATH || "";
-const langKey = "btc-dashboard-language";
-const fmt = (n:number,d=0)=>n.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
-const usd = (n:number,d=0)=>"$"+fmt(n,d);
-const pct = (n:number,d=2)=>fmt(n,d)+"%";
-const trn = (n:number)=>usd(n,2)+"T";
-const day = 86400000;
-const urls = ["https://gold-api.com/assets/gold","https://www.sifma.org/research/reports/fact-book","https://www.voimagold.com/charts/","https://fred.stlouisfed.org/series/DFII10","https://www.gold.org/goldhub/data/how-much-gold","https://www.gold.org/goldhub/research/gold-demand-trends"];
-const neutral = {spot:0, assets:0, stock:0, money:0, real:0, purchases:0};
+const base=process.env.NEXT_PUBLIC_BASE_PATH || "";
+const langKey="btc-dashboard-language";
+const fmt=(n:number,d=0)=>n.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const usd=(n:number,d=2)=>"$"+fmt(n,d);
+const trillion=(n:number)=>usd(n)+"T";
+const neutral={spot:0,equity:0,cape:0,m2:0};
+const sources=[
+  ["Gold API","https://gold-api.com/assets/gold"],
+  ["World Bank · DataHub","https://datahub.io/core/gold-prices"],
+  ["Shiller CAPE","https://github.com/datasets/s-and-p-500"],
+  ["Fed · Equity","https://fred.stlouisfed.org/series/BOGZ1FL883164113Q"],
+  ["Fed · M2","https://fred.stlouisfed.org/series/M2SL"],
+  ["BEA · GDP","https://fred.stlouisfed.org/series/GDP"]
+];
 
 export default function Gold({initial}:{initial:GoldData}) {
-  const [data,setData] = useState(initial);
-  const [lang,setLang] = useState<"zh"|"en">("zh");
-  const [now,setNow] = useState(Date.parse(initial.checkedAt));
-  const [delta,setDelta] = useState(neutral);
-  const [open,setOpen] = useState(false);
-  const zh = lang==="zh";
-  const t = (cn:string,en:string)=>zh?cn:en;
+  const [data,setData]=useState(initial);
+  const [lang,setLang]=useState<"zh"|"en">("zh");
+  const [now,setNow]=useState(Date.parse(initial.checkedAt));
+  const [delta,setDelta]=useState(neutral);
+  const [open,setOpen]=useState(false);
+  const zh=lang==="zh";
+  const t=(cn:string,en:string)=>zh?cn:en;
   const title=t("黄金估值","Gold Valuation");
 
   useEffect(()=>{
-    try {if (localStorage.getItem(langKey)==="en") setLang("en");} catch {}
+    try {if(localStorage.getItem(langKey)==="en") setLang("en");} catch {}
     let mounted=true;
     const refresh=()=>{
       setNow(Date.now());
       const urls=new Set([new URL(base+"/data/gold.json",location.origin).href,"https://evansgh-shi.github.io/btc-position-rsi-x3/data/gold.json"]);
-      for (const url of urls) void (async()=>{
+      for(const url of urls) void (async()=>{
         try {
           const response=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(7000)});
-          if (!response.ok) return;
+          if(!response.ok) return;
           const x:unknown=await response.json();
-          if (mounted && isGold(x)) setData(prev=>x.checkedAt>prev.checkedAt && x.spot.asOf>=prev.spot.asOf ? x : prev);
-        } catch { /* Keep the dated export while offline. */ }
+          if(mounted && isGold(x)) setData(prev=>x.checkedAt>prev.checkedAt && x.window.period>=prev.window.period && x.spot.asOf>=prev.spot.asOf ? x : prev);
+        } catch { /* Continue to show the last valid, dated snapshot. */ }
       })();
     };
     refresh();
@@ -44,39 +49,28 @@ export default function Gold({initial}:{initial:GoldData}) {
   },[]);
   useEffect(()=>{document.title=title+" · XAU/USD";document.documentElement.lang=zh?"zh-CN":"en";},[title,zh]);
 
-  const actual=calculateGold(data);
+  const w=data.window;
   const active=Object.values(delta).some(v=>v!==0);
-  const shifted=(x:number,change:number)=>x*(1+change/100);
-  const state = {...data,real:{...data.real,value:data.real.value+delta.real/100},
-    flow:{...data.flow,net:data.flow.net+delta.purchases},money:{...data.money,value:shifted(data.money.value,delta.money)}};
-  const m=calculateGold(state,{
-    price:shifted(actual.price,delta.spot),tonnes:shifted(actual.tonnes,delta.stock),
-    equity:shifted(actual.equity,delta.assets),bonds:shifted(actual.bonds,delta.assets)
-  });
-  const bands=zh?["深度低估","偏低估","合理偏低","合理偏高","高估","显著高估"]:["Deep value","Undervalued","Lower fair range","Upper fair range","Overvalued","Very expensive"];
-  const labels=zh?["投资金 / 全球股债","投资金 / 全球广义货币","美国 10 年实际利率","央行净购金 / 矿产金"]:["Gold / stocks + bonds","Gold / broad money","US 10Y real yield","Net official buying / mine supply"];
-  const ages=[data.markets.year+"",data.money.month,data.real.date,data.flow.period+" · 4Q"];
-  const fields: [keyof typeof neutral,string,number,number,number,string,string][]=[
-    ["spot",t("现货金价","Spot price"),-60,100,1,"%",usd(m.price,2)],
-    ["assets",t("全球股债规模","Stocks + bonds"),-30,40,1,"%",trn(m.assets)],
-    ["stock",t("私人投资金存量","Private stock"),-30,30,1,"%",fmt(m.tonnes)+" t"],
-    ["money",t("全球广义货币","Broad money"),-30,40,1,"%",trn(state.money.value)],
-    ["real",t("美国实际利率","Real yield"),-400,400,5," bp",pct(state.real.value)],
-    ["purchases",t("央行净购金量","Official buying"),-1000,1000,10," t",fmt(state.flow.net,1)+" t"]
+  const shifted=(x:number,d:number)=>x*(1+d/100);
+  const m=calculateGold(data,{price:+shifted(data.spot.price,delta.spot).toFixed(2),
+    equity:shifted(w.equity,delta.equity),cape:shifted(w.cape,delta.cape),m2:shifted(w.m2,delta.m2)});
+  const bands=zh?["极度低估","低估","合理区间","高估","极度高估"]:["Deeply undervalued","Undervalued","Fair range","Overvalued","Extremely overvalued"];
+  const labels=zh?["CAPE 半修正","CAPE 完全修正","黄金 / 美国 M2"]:["CAPE · half adjustment","CAPE · full adjustment","Gold / US M2"];
+  const fields:[keyof typeof neutral,string,string,number,number][]=[
+    ["spot",t("黄金价格","Gold price"),usd(m.price),-60,80],
+    ["equity",t("美国股票市值","US public equities"),trillion(m.equity),-40,40],
+    ["cape","Shiller CAPE",fmt(m.cape,2)+"×",-50,50],
+    ["m2",t("美国 M2","US M2"),trillion(m.m2),-30,40],
   ];
-  const ratio=m.factors[0].ratio;
   const refs=[
-    [t("全球股票市值","Global equities"),trn(m.equity),String(data.markets.year),1],
-    [t("全球债券余额","Debt outstanding"),trn(m.bonds),String(data.markets.year),1],
-    [t("全球广义货币","World broad money"),trn(state.money.value),data.money.month,2],
-    [t("私人投资金","Private investment gold"),fmt(m.tonnes)+" t",data.stock.period,4],
-    [t("央行净购金 · 近四季","Net purchases · 4Q"),fmt(state.flow.net,1)+" t",data.flow.period,5],
-    [t("矿产金产量 · 近四季","Mine supply · 4Q"),fmt(state.flow.mine,1)+" t",data.flow.period,5]
+    [fields[1][1],fields[1][2],3],["Shiller CAPE",fields[2][2],2],
+    [fields[3][1],fields[3][2],4],[t("美国 GDP","US GDP"),trillion(w.gdp),5],
+    [t("巴菲特指标 · 参考","Buffett ratio · context"),fmt(m.buffett,1)+"%",3]
   ] as const;
-  const old=(time:string,days:number)=>now-Date.parse(time)>days*day;
-  const qEnd=(period:string)=>new Date(Date.UTC(+period.slice(0,4),Number(period.slice(-1))*3,0)).toISOString();
-  const slow = old(data.real.date,7)||old(data.money.month+"-01",130)||old(data.markets.year+"-12-31",610)
-    ||old(qEnd(data.stock.period),165)||old(qEnd(data.flow.period),165);
+  const start=quarterName(quarterIndex(w.period)-WINDOW+1);
+  const delayed=now-Date.parse(data.spot.asOf)>86400000;
+  const old=quarterOf(new Date(now))-quarterIndex(w.period)>2;
+  const fair=usd(m.cuts[1])+" – "+usd(m.cuts[2]);
   return <div className="sp-page au">
     <header className="sp-top">
       <nav aria-label={t("资产导航","Assets")}><a href={base+"/"}>{t("BTC 仓位","BTC Allocation")}</a><a href={base+"/sp500/"}>{t("标普 500 估值","S&P 500 Valuation")}</a><a href={base+"/hype/"}>{t("HYPE 估值","HYPE Valuation")}</a><span aria-current="page">{title}</span></nav>
@@ -84,64 +78,79 @@ export default function Gold({initial}:{initial:GoldData}) {
     </header>
     <main>
       <div className="au-head au-row">
-        <div><p className="eyebrow">GOLD · XAU/USD</p><h1>{title}</h1></div>
-        <div className="au-quote"><strong>{usd(data.spot.price,2)}</strong> {t("美元 / 盎司","USD / oz")}<time>{data.spot.asOf.slice(0,16).replace("T"," ")} UTC</time></div>
+        <div><div className="au-row"><h1>{title}</h1><span className="au-symbol">XAU/USD</span></div>
+          <p>{t("滚动 20 年 · 80 个季度","Rolling 20 years · 80 quarters")} <time>{start} – {w.period}</time></p>
+        </div>
+        <div className="au-actions">
+          {active&&<button onClick={()=>setDelta(neutral)}>{t("恢复市场数据","Reset")}</button>}
+          <button aria-expanded={open} aria-controls="au-controls" onClick={()=>setOpen(!open)}>
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M2 6h4m4 0h8M2 14h9m4 0h3"/><circle cx="8" cy="6" r="2"/><circle cx="13" cy="14" r="2"/></svg>
+            {open?t("收起调整","Hide controls"):t("调整情景","Adjust scenario")}</button>
+        </div>
       </div>
-      {(old(data.spot.asOf,1)||slow)&&<p className="sp-stale" role="status">{old(data.spot.asOf,1)?t("休市或金价更新延迟。","Market closed or delayed quote. "):""}{slow&&t("部分宏观数据更新滞后。","Some macro data are delayed.")}{t("下方保留最近有效数据。","Showing last valid observations.")}</p>}
-      <div className="au-tools au-row">
-        <span>{active?t("模拟中 · 上方现货报价保持不变","Simulation · spot quote above unchanged"):t("市场数据 · 各项按发布频率更新","Market data · refreshed as released")}</span>
-        <div>{active&&<button onClick={()=>setDelta(neutral)}>{t("恢复市场数据","Reset")}</button>}<button aria-expanded={open} aria-controls="au-controls" onClick={()=>setOpen(!open)}>{open?t("收起调整","Hide controls"):t("调整情景","Adjust scenario")}</button></div>
-      </div>
+      {(delayed||old)&&<p className="sp-stale" role="status">{delayed?t("休市或报价延迟，显示最后有效金价。","Market closed or delayed. Last available price shown. "):""}{old&&t("季度数据更新滞后。","Quarterly inputs delayed.")}</p>}
       <section hidden={!open} id="au-controls">
-        <div className="au-fields">{fields.map(([key,label,min,max,step,unit,value])=><label key={key}>
+        <div className="au-fields">{fields.map(([key,label,value,min,max])=><label key={key}>
           <span className="au-row">{label}<b>{value}</b></span>
-          <span className="au-row"><input type="range" aria-label={label} min={min} max={max} step={step} value={delta[key]} onChange={e=>setDelta({...delta,[key]:+e.target.value})}/><output>{delta[key]>0?"+":""}{delta[key]}{unit}</output></span>
+          <span className="au-row"><input type="range" aria-label={label} min={min} max={max} step={1} value={delta[key]} onChange={e=>setDelta({...delta,[key]:+e.target.value})}/><output>{delta[key]>0?"+":""}{delta[key]}%</output></span>
         </label>)}</div>
-        <p>{t("调整量相对最新市场数据。1 bp = 0.01 个百分点；模拟只在本页生效。","Changes are relative to market data. 1 bp = 0.01 percentage points. This simulation only affects this page.")}</p>
+        <p>{t("相对最新数据模拟。调整金价只改变分数和所在档位，调整其他三项会重算分界价。","Relative to market data. Price changes the score and band; the other inputs change the boundaries.")}</p>
+      </section>
+      {active&&<p className="au-simulation" role="status">{t("情景模拟中 · 实际现货价","Simulation · market spot")} {usd(data.spot.price)}</p>}
+      <section className="au-hero" aria-label={t("估值概览","Snapshot")}>
+        <div className="au-quote">
+          <span>{active?t("模拟金价","Scenario price"):t("现货金价","Spot gold")} · {t("美元 / 盎司","USD / oz")}</span>
+          <strong>{usd(m.price)}</strong>
+          <time dateTime={data.spot.asOf}>{data.spot.asOf.slice(0,16).replace("T"," ")} UTC</time>
+        </div>
+        <div className="au-score">
+          <span>{t("综合估值分数","Composite score")}</span>
+          <div><strong>{fmt(m.score,2)}</strong><small>/ 100</small><b className={"au-tag level-"+m.tier}>{bands[m.tier]}</b></div>
+          <div className="au-bar" aria-hidden="true"><i style={{left:m.score+"%"}}/></div>
+        </div>
+        <div className="au-range">
+          <span>{t("合理价格区间","Fair price range")}</span>
+          <strong className="au-main">{fair}</strong>
+          <small>{t("综合分数 20 至不足 70 分","Score from 20 to below 70")}</small>
+        </div>
       </section>
       <div className="au-grid">
-        <section className="au-panel au-range">
-          <div className="au-row"><h2>{t("股债配置情景","Allocation scenario")}</h2><span className="au-flag">{bands[m.tier]}</span></div>
-          <p>{t("假设私人投资金市值为全球股债规模的 2%–3%","Assuming private gold equals 2%–3% of global stocks and bonds")}</p>
-          <strong className="au-main">{usd(m.cuts[1])} – {usd(m.cuts[3])}</strong>
-          <div className="au-row"><span>{t("当前股债占比","Gold / stocks + bonds")}</span><b>{pct(ratio)}</b></div>
-          <div className="au-bar"><i style={{left:Math.max(0,Math.min(100,(ratio-1)*100/3))+"%"}}/></div>
-          <div className="au-row au-labels"><span>1%</span><span>2%</span><span>3%</span><span>4%</span></div>
-          <div className="au-ladder">{bands.map((band,i)=><div key={i} aria-current={m.tier===i?"true":undefined}>
-            <span>{band}</span><span>{i===0?"< 1.5%":i===5?"≥ 3.5%":CUTS[i-1]+"–"+CUTS[i]+"%"}</span>
-            <b>{i===0?"< "+usd(m.cuts[0]):i===5?"≥ "+usd(m.cuts[4]):usd(m.cuts[i-1])+" – "+usd(m.cuts[i])}</b>
-          </div>)}</div>
-          <p>{t("按最新股债规模和私人投资金存量换算，分界价取整展示。","Boundaries use the latest asset totals and private stock. Prices are rounded.")}</p>
-        </section>
         <section className="au-panel">
-          <div className="au-row"><h2>{t("四因子估值压力","Four-factor pressure")}</h2><span className="au-badge">{t("试算","Experimental")}</span></div>
-          <p>{t("与 2015–2025 年的 11 个年度样本对比，分数越高，估值压力越大。","Higher scores indicate more valuation pressure versus 11 annual observations from 2015 to 2025.")}</p>
-          <div className="au-row"><strong className="au-main">{fmt(m.score,1)} <small>/ 100</small></strong><span>{m.score>70?t("压力偏高","Elevated"):m.score<=20?t("压力偏低","Low"):t("中间区间","Intermediate")}</span></div>
-          <div className="au-stack" aria-hidden="true">{m.factors.map((f,i)=><i key={i} style={{width:f.points+"%"}}/>)}</div>
-          <div className="au-factors">{m.factors.map((f,i)=><article key={i}>
-            <div className="au-row"><h3>{labels[i]}</h3><b>{pct(f.ratio)}</b></div>
-            <div className="au-row"><span>{ages[i]} · {t("权重 ","Weight ")}{WEIGHTS[i]}%</span><span>{t("贡献 ","Points ")}{fmt(f.points,1)}{zh?" 分":""}</span></div>
-          </article>)}</div>
-          <p>{t("实际利率上升会增加压力，央行购金占比上升会抵消部分压力。","Higher real yields increase pressure; stronger official buying offsets it.")}</p>
+          <div className="au-row"><h2>{t("动态价格区间","Dynamic price bands")}</h2><span>{t("美元 / 盎司","USD / oz")}</span></div>
+          <div className="au-ladder">
+            <div className="au-columns"><span>{t("估值状态","Valuation")}</span><span>{t("分数","Score")}</span><span>{t("对应金价","Gold price")}</span></div>
+            {bands.map((label,i)=>{
+              const selected=i===m.tier;
+              const priceLabel=i===0?"< "+usd(m.cuts[0]):i===4?"≥ "+usd(m.cuts[3]):usd(m.cuts[i-1])+" – "+usd(m.cuts[i]);
+              return <div key={i} aria-current={selected?"true":undefined} className={"au-band level-"+i}>
+                <span>{label}</span>
+                <span>{i===0?"< 10":i===4?"≥ 90":CUTS[i-1]+" – "+CUTS[i]}</span>
+                <b>{priceLabel}</b>
+              </div>;
+            })}
+          </div>
+          <p>{t("每档含下限、不含上限。高亮行对应当前金价。","Bands include the lower bound and exclude the upper. The active band is highlighted.")}</p>
+        </section>
+        <section className="au-panel au-factors">
+          <div className="au-row"><h2>{t("三因子贡献","Factor contributions")}</h2><span>{t("历史分位 × 权重","Percentile × weight")}</span></div>
+          {m.factors.map((f,i)=><article key={i}>
+            <div className="au-row"><h3>{labels[i]}</h3><b>{fmt(f.points,2)} {t("分","pts")}</b></div>
+            <div className="au-track"><i style={{width:f.rank+"%"}}/></div>
+            <div className="au-row"><span>{t("分位","Rank")} {fmt(f.rank,2)}% · {t("权重","Weight")} {WEIGHTS[i]}%</span>
+              <span>P20–P70 &nbsp;{usd(f.low,0)} – {usd(f.high,0)}</span></div>
+          </article>)}
         </section>
       </div>
       <section className="au-summary">
-        <h2>{t("私人投资金与全球资产","Private gold vs global assets")}</h2>
-        <div className="au-totals">
-          <div><span>{t("私人投资金市值","Private gold value")}</span><strong>{trn(m.value)}</strong></div>
-          <div><span>{t("相对全球股票","vs global equities")}</span><strong>{pct(100*m.value/m.equity)}</strong></div>
-          <div><span>{t("相对全球债券","vs global debt")}</span><strong>{pct(100*m.value/m.bonds)}</strong></div>
-          <div><span>{t("相对广义货币","vs broad money")}</span><strong>{pct(m.factors[1].ratio)}</strong></div>
-        </div>
-        <div className="au-refs">{refs.map(([name,value,date,source])=><div key={name}><a href={urls[source]}>{name}</a><b>{value}</b><time>{date}</time></div>)}</div>
-        <p>{t("存量基准：金条与金币","Stock basis: bars & coins")} {fmt(data.stock.bars)} t + ETF {fmt(data.stock.etf)} t + OTC {fmt(data.stock.otc)} t{t("（估算），不含央行、首饰及工业用金。T 表示万亿美元。"," (estimate). Excludes official holdings, jewellery and industrial gold. T = trillion USD.")}</p>
+        <div className="au-row"><h2>{t("宏观参考值","Macro inputs")}</h2><span>{w.period} · {t("万亿美元","USD trillions")}</span></div>
+        <div className="au-refs">{refs.map(([name,value,source])=><div key={name}><a href={sources[source][1]} target="_blank" rel="noopener noreferrer">{name}</a><b>{value}</b></div>)}</div>
       </section>
-      <details className="au-notes"><summary>{t("为什么区间与压力分数可能不同？","Why can the range and score disagree?")}</summary>
-        <p>{t("情景区间回答的是：如果私人投资金占全球股债的 2%–3%，一盎司黄金对应多少钱？分界价 = 配置比例 × 全球股债规模 ÷ 私人投资金盎司数。它不随现货价格自行移动，也不是历史分位或目标价。","The scenario asks what an ounce would cost if private gold were worth 2%–3% of global stocks and bonds. Price = share × assets ÷ private ounces. The band does not move with spot and is not a historical percentile or price target.")}</p>
-        <p>{t("压力分数回答的是：相对历史，今天的比值和持有成本有多高？每项在年度样本间线性插值到 0–100，超出样本取端点。央行项用 100 减分位，其余正向加权。≤20 为偏低，>70 为偏高。该分数不是概率、仓位或回测结果。","Pressure compares each reading with its annual reference range. Ranks interpolate between samples and clip at 0 and 100. Official buying uses 100 minus rank before weighting. Low ≤20, elevated >70. This is not a probability, position or backtest.")}</p>
-        <p>{t("历史以固定 62,400 吨近似，搭配 12 月均价、广义货币、年末股债和实际利率、全年央行购金与矿产金。当前采用各来源最近可用值，央行和矿产金取同一报告近四季。数据频率不同，且小样本可能放大差异。","Historical estimates use a fixed 62,400 tonnes with December prices and money, year-end markets and yields, and full-year buying and mining. Current data use latest releases including four quarters from the same WGC report. Small samples and mixed dates limit comparability.")}</p>
+      <details className="au-notes"><summary>{t("计算方法与数据口径","Method and data")}</summary>
+        <p>{t("比较黄金相对美股市值和美国 M2 的历史水平。半修正分母为美股市值 × √(基准 CAPE / 当季 CAPE)，完全修正则直接乘以该比值。固定的基准 CAPE 与黄金存量在比较时相消。巴菲特指标为美股市值 ÷ 美国 GDP，仅作参考。","Gold is compared with US public equities and US M2. The half adjustment multiplies equity by the square root of reference CAPE / observed CAPE; the full adjustment uses the ratio directly. Constant reference CAPE and gold stock cancel in comparisons. The Buffett ratio is equity / GDP, for context only.")}</p>
+        <p>{t("每个季度末月的黄金均价匹配上季度股市市值、CAPE 与 M2。当前现货用最近可用的完整宏观季度。将 80 个历史比值按当前分母换算为可比金价，计算不高于当前价格的样本占比，再按 40%、30%、30% 加权。","Quarter-end monthly gold averages use the preceding quarter’s equities, CAPE and M2. Spot uses the latest complete macro quarter. The share of 80 equivalent historical prices at or below spot gives each rank. Weights are 40%, 30% and 30%.")}</p>
+        <p>{t("取综合分数首次达到 10、20、70、90 分的最低金价作为分界，精确到美分。单因子 P20–P70 为插值分位，不等于综合区间。综合分数不是概率或仓位，历史数据可能修订。","Each boundary is the lowest cent at which the score reaches 10, 20, 70 or 90. Individual interpolated P20–P70 ranges differ from the combined bands. Scores are not probabilities or allocations. Data may be revised.")}</p>
       </details>
     </main>
-    <footer className="sp-footer"><div>{["Gold API","SIFMA","Voima","FRED · DFII10","WGC · Stock","WGC · Demand"].map((name,i)=><a key={name} href={urls[i]}>{name}</a>)}</div><span>{t("仅用于估值研究，不构成投资建议。","For research only. Not investment advice.")}</span></footer>
+    <footer className="sp-footer"><div>{sources.map(([name,url])=><a key={name} href={url} target="_blank" rel="noopener noreferrer">{name}</a>)}</div><span>{t("仅供估值研究","For valuation research only")}</span></footer>
   </div>;
 }
