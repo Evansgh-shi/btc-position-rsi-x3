@@ -1,7 +1,7 @@
 export type Language = "zh" | "en";
 
 const zh = {
-  overview: "市场概览", history: "价格与仓位", method: "模型说明", skip: "跳转至市场概览", hype: "HYPE 估值", sp500: "标普 500 估值",
+  overview: "市场概览", history: "价格与仓位", method: "模型说明", skip: "跳转至市场概览", gold: "黄金估值", hype: "HYPE 估值", sp500: "标普 500 估值",
   workspace: "工作台", dashboard: "BTC 仓位仪表盘", navigation: "主导航", language: "界面语言",
   motto: "少一点情绪，\n多一份依据。", signals: "趋势 · 动量 · 市场情绪", transparent: "公开数据 · 透明计算",
   live: "真实行情", delayed: "行情待更新", refresh: "刷新", refreshing: "刷新中…",
@@ -36,7 +36,7 @@ const zh = {
 
 type Copy = { [Key in keyof typeof zh]: string };
 const en: Copy = {
-  overview: "Overview", history: "Price & allocation", method: "The model", skip: "Skip to overview", hype: "HYPE Valuation", sp500: "S&P 500 Valuation",
+  overview: "Overview", history: "Price & allocation", method: "The model", skip: "Skip to overview", gold: "Gold Valuation", hype: "HYPE Valuation", sp500: "S&P 500 Valuation",
   workspace: "Workspace", dashboard: "BTC Position Dashboard", navigation: "Main navigation", language: "Interface language",
   motto: "Less emotion.\nMore perspective.", signals: "Trend · Momentum · Sentiment", transparent: "Public data · Open methodology",
   live: "Real market data", delayed: "Update delayed", refresh: "Refresh", refreshing: "Refreshing…",
