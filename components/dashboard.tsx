@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchMarketData, type MarketData, type Point } from "../lib/market";
 import { copy, rangeLabel, rangeOptions, type Language } from "../lib/i18n";
 import { chartWindow, zoomWindow, moveWindow, type ChartView } from "../lib/chart-window.mjs";
+import { displayPosition, formatPosition, smoothPositionSegment, type PositionMode } from "../lib/position-display.mjs";
 
 const sections = [{ id: "overview", icon: "grid" }, { id: "history", icon: "chart" }, { id: "method", icon: "layers" }] as const;
 
@@ -23,12 +24,20 @@ function money(value: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value);
 }
 
-function Gauge({ value, language }: { value: number; language: Language }) {
+function PositionSwitch({ mode, changeMode, language }: { mode: PositionMode; changeMode: (mode: PositionMode) => void; language: Language }) {
+  const t = copy[language];
+  return <div className="position-switch" role="group" aria-label={t.positionMode}>
+    {(["rounded", "precise"] as const).map(option => <button type="button" key={option} aria-pressed={mode === option} onClick={() => changeMode(option)}>{t[option]}</button>)}
+  </div>;
+}
+
+function Gauge({ value, mode, language }: { value: number; mode: PositionMode; language: Language }) {
   const t = copy[language];
   const clamped = Math.max(0, Math.min(100, value));
+  const label = formatPosition(clamped, mode);
   const angle = -135 + clamped * 2.7;
   return <div className="gauge-wrap">
-    <svg className="gauge" viewBox="0 0 320 260" role="img" aria-label={`${t.position} ${clamped.toFixed(1)}%`}>
+    <svg className="gauge" viewBox="0 0 320 260" role="img" aria-label={`${t.position} ${label}`}>
       <defs>
         <linearGradient id="gaugeGradient"><stop offset="0%" stopColor="#b78f59" /><stop offset="100%" stopColor="#ead3a4" /></linearGradient>
         <radialGradient id="gaugeHalo"><stop offset="0%" stopColor="#d4b781" stopOpacity=".07" /><stop offset="100%" stopColor="#d4b781" stopOpacity="0" /></radialGradient>
@@ -45,14 +54,15 @@ function Gauge({ value, language }: { value: number; language: Language }) {
       <circle cx="160" cy="146" r="6" className="needle-pin" />
       <text x="64" y="246" className="gauge-label">0%</text><text x="231" y="246" className="gauge-label">100%</text>
     </svg>
-    <div className="gauge-number"><strong>{clamped.toFixed(1)}<span>%</span></strong><small>{t.position}</small></div>
+    <div className="gauge-number"><strong>{label.slice(0,-1)}<span>%</span></strong><small>{t.position}</small></div>
   </div>;
 }
 
-function TrendChart({ data, language }: { data: Point[]; language: Language }) {
+function TrendChart({ data, language, mode }: { data: Point[]; language: Language; mode: PositionMode }) {
   const t = copy[language];
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [hover, setHover] = useState<number | null>(null);
+  const positions = useMemo(() => data.map(p => p.position === null ? null : displayPosition(p.position, mode)), [data, mode]);
   const [size, setSize] = useState({ width: 0, height: 0 });
   useEffect(() => setHover(null), [data]);
   useEffect(() => {
@@ -101,33 +111,39 @@ function TrendChart({ data, language }: { data: Point[]; language: Language }) {
     gradient.addColorStop(0, "rgba(212,183,129,.13)"); gradient.addColorStop(1, "rgba(212,183,129,0)");
     ctx.beginPath(); data.forEach((p, i) => i ? ctx.lineTo(x(i), yp(p.price)) : ctx.moveTo(x(i), yp(p.price)));
     ctx.lineTo(x(data.length - 1), height - pad.b); ctx.lineTo(x(0), height - pad.b); ctx.closePath(); ctx.fillStyle = gradient; ctx.fill();
-    const line = (project: (p: Point) => number | null, color: string) => {
-      let started = false;
+    const line = (project: (p: Point, i: number) => number | null, color: string, smooth = false) => {
+      let previous: [number, number] | null = null;
       ctx.beginPath(); data.forEach((p, i) => {
-        const y = project(p);
-        if (y === null) { started = false; return; }
-        if (started) ctx.lineTo(x(i), y); else ctx.moveTo(x(i), y);
-        started = true;
+        const y = project(p, i);
+        if (y === null) { previous = null; return; }
+        const px = x(i);
+        if (!previous) ctx.moveTo(px, y);
+        else if (smooth && previous[1] !== y) ctx.bezierCurveTo(...smoothPositionSegment(...previous, px, y));
+        else ctx.lineTo(px, y);
+        previous = [px, y];
       });
       ctx.strokeStyle = color; ctx.lineWidth = 1.8; ctx.lineJoin = "round"; ctx.stroke();
     };
-    line(p => yp(p.price), "#d4b781"); line(p => p.position === null ? null : yv(p.position), "#6fc8ac");
+    line(p => yp(p.price), "#d4b781");
+    line((_, i) => { const position = positions[i]; return position === null ? null : yv(position); }, "#6fc8ac", mode === "rounded");
     if (hover !== null && data[hover]) {
       ctx.beginPath(); ctx.moveTo(x(hover), pad.t); ctx.lineTo(x(hover), height - pad.b);
       ctx.strokeStyle = "#65707c"; ctx.lineWidth = 1; ctx.setLineDash([3, 4]); ctx.stroke(); ctx.setLineDash([]);
       const point = data[hover];
       const markers: [number, string][] = [[yp(point.price), "#d4b781"]];
-      if (point.position !== null) markers.push([yv(point.position), "#6fc8ac"]);
+      const position = positions[hover];
+      if (position !== null) markers.push([yv(position), "#6fc8ac"]);
       for (const [y, color] of markers) {
         ctx.beginPath(); ctx.arc(x(hover), y, 4, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
         ctx.strokeStyle = "#12161b"; ctx.lineWidth = 2; ctx.stroke();
       }
     }
-  }, [data, hover, size]);
+  }, [data, hover, size, positions, mode]);
 
-  const active = data[hover ?? data.length - 1] ?? data.at(-1);
+  const activeIndex = hover !== null && data[hover] ? hover : data.length - 1;
+  const active = data[activeIndex], activePosition = positions[activeIndex];
   return <>
-    {active && <div className="chart-readout" aria-live="polite"><time dateTime={active.date}>{active.date}</time><span><i className="price-dot" />{t.price} <b>{money(active.price)}</b></span><span><i className="position-dot" />{t.allocation} <b>{active.position === null ? t.noCmcData : `${active.position.toFixed(1)}%`}</b></span>{active.wwi !== null && <span>WWI <b>{active.wwi.toFixed(3)}</b></span>}</div>}
+    {active && <div className="chart-readout" aria-live="polite"><time dateTime={active.date}>{active.date}</time><span><i className="price-dot" />{t.price} <b>{money(active.price)}</b></span><span><i className="position-dot" />{t.allocation} <b className="chart-position-value">{activePosition === null ? t.noCmcData : formatPosition(activePosition, mode)}</b></span>{active.wwi !== null && <span>WWI <b>{active.wwi.toFixed(3)}</b></span>}</div>}
     <div className="chart-shell"><canvas ref={canvasRef} role="img" tabIndex={0} aria-label={t.chartAria}
       onPointerMove={event => {
         const rect = event.currentTarget.getBoundingClientRect();
@@ -151,6 +167,7 @@ export default function Dashboard({ initialData }: { initialData: MarketData }) 
   const [market, setMarket] = useState<MarketData>(initialData);
   const [error, setError] = useState("");
   const [language, setLanguage] = useState<Language>("zh");
+  const [mode, setMode] = useState<PositionMode>("rounded");
   const [view, setView] = useState<ChartView>({ count: 90, end: null });
   const [refreshing, setRefreshing] = useState(false);
   const [now, setNow] = useState(Date.parse(initialData.meta.updatedAt));
@@ -158,6 +175,7 @@ export default function Dashboard({ initialData }: { initialData: MarketData }) 
   const t = copy[language];
   useEffect(() => {
     try { if (localStorage.getItem("btc-dashboard-language") === "en") setLanguage("en"); } catch { /* Storage may be disabled. */ }
+    try { if (localStorage.getItem("btc-dashboard-position-mode") === "precise") setMode("precise"); } catch { /* Storage may be disabled. */ }
   }, []);
   useEffect(() => {
     document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
@@ -166,6 +184,10 @@ export default function Dashboard({ initialData }: { initialData: MarketData }) 
   const changeLanguage = (next: Language) => {
     setLanguage(next);
     try { localStorage.setItem("btc-dashboard-language", next); } catch { /* The current session still works. */ }
+  };
+  const changeMode = (next: PositionMode) => {
+    setMode(next);
+    try { localStorage.setItem("btc-dashboard-position-mode", next); } catch { /* The current session still works. */ }
   };
   const refresh = async () => {
     setRefreshing(true);
@@ -203,6 +225,7 @@ export default function Dashboard({ initialData }: { initialData: MarketData }) 
   const updatedLabel = new Date(market.meta.updatedAt).toLocaleString(language === "zh" ? "zh-CN" : "en-GB", { timeZone: "Asia/Shanghai", hour12: false });
   const fearUpdatedLabel = new Date(market.meta.fearUpdatedAt).toLocaleString(language === "zh" ? "zh-CN" : "en-GB", { timeZone: "Asia/Shanghai", hour12: false });
   const c = market.current, positive = c.change24h >= 0;
+  const shownPosition = displayPosition(c.position, mode);
   const fearLabel = c.fear < 20 ? t.extremeFear : c.fear < 40 ? t.fear : c.fear < 60 ? t.neutralFear : c.fear < 80 ? t.greed : t.extremeGreed;
   const rsiFrame = c.trend === "up" ? t.monthlyRsi : t.weeklyRsi;
   return <div className="app">
@@ -223,10 +246,10 @@ export default function Dashboard({ initialData }: { initialData: MarketData }) 
           <div className="overview-grid">
             <article className="gauge-card">
               <div className="card-kicker"><span><i className="card-dot" />{t.position}</span><span className="model-badge">{t.modelBadge}</span></div>
-              <Gauge value={c.position} language={language} />
-              <div className="allocation"><span style={{ width: `${c.position}%` }} /></div>
-              <div className="allocation-label"><span><i className="allocation-dot" />BTC <b>{c.position.toFixed(1)}%</b></span><span><i />{t.cash} <b>{(100 - c.position).toFixed(1)}%</b></span></div>
-              <div className="gauge-footnote"><Icon name="layers" /><span>{t.gaugeNote}</span></div>
+              <Gauge value={shownPosition} mode={mode} language={language} />
+              <div className="allocation"><span style={{ width: `${shownPosition}%` }} /></div>
+              <div className="allocation-label"><span><i className="allocation-dot" />BTC <b>{formatPosition(shownPosition, mode)}</b></span><span><i />{t.cash} <b>{formatPosition(100 - shownPosition, mode)}</b></span></div>
+              <div className="gauge-footnote"><PositionSwitch mode={mode} changeMode={changeMode} language={language} /><span>{t.gaugeNote}</span></div>
             </article>
             <article className="price-card">
               <div className="asset-line"><span className="coin">₿</span><div><b>Bitcoin <span>BTC</span></b><small>BTC / USDT · {t.spot}</small></div><i>BINANCE</i></div>
@@ -238,6 +261,7 @@ export default function Dashboard({ initialData }: { initialData: MarketData }) 
                   <span>{t.originalSignal}<b>{c.marketContribution.toFixed(2)} {t.points}</b><progress max={80} value={c.marketContribution} aria-label={t.originalSignal} /></span>
                   <span>{t.cycleSignal}<b>{c.cycleContribution.toFixed(2)} {t.points}</b><progress max={20} value={c.cycleContribution} aria-label={t.cycleSignal} /></span>
                 </div>
+                {mode === "rounded" && <p className="unrounded-note">{t.unroundedNote}</p>}
               </div>
             </article>
           </div>
@@ -263,7 +287,8 @@ export default function Dashboard({ initialData }: { initialData: MarketData }) 
               <button className="reset-button" title={t.resetHint} onClick={() => setView({ count: 90, end: null })}>↺ <span>{t.reset}</span></button>
             </div></div>
             <p className="history-source-note">{t.cmcHistorySince} <b>{market.meta.fearHistoryStart}</b> · {t.cmcHistoryNote}</p>
-            <TrendChart data={chartData} language={language} />
+            <div className="chart-mode-row"><PositionSwitch mode={mode} changeMode={changeMode} language={language} /><p>{mode === "rounded" ? t.roundedHint : t.preciseHint}</p></div>
+            <TrendChart data={chartData} language={language} mode={mode} />
             <div className="timeline"><div className="timeline-info"><span>{t.visible}</span><output aria-live="polite">{chartData[0].date} — {chartData.at(-1)!.date}</output><b>{visibleCount.toLocaleString()} {t.observations}</b></div><input type="range" min={visibleCount - 1} max={total - 1} value={end} disabled={visibleCount >= total} aria-label={t.timeline} aria-valuetext={`${chartData[0].date} — ${chartData.at(-1)!.date}`} onChange={event => setView(moveWindow(total, view, Number(event.target.value)))} /><div className="timeline-ends"><span>{market.history[0].date}</span><span>{t.timelineHint}</span><span>{market.history.at(-1)!.date}</span></div></div>
             <div className="chart-bottom"><span><i className="price-dot" />{t.price} <small>{t.leftAxis}</small></span><span><i className="position-dot" />{t.allocation} <small>{t.rightAxis}</small></span><p>{t.chartHint}</p></div>
           </article>
