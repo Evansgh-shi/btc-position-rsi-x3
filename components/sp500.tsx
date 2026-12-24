@@ -79,7 +79,7 @@ export default function Sp500({ initial }: { initial: Valuation }) {
   ];
 
   return <div className="sp-page">
-    <header className="sp-top"><nav aria-label={t.reference}><a href={`${base}/`}>{t.btc}</a><span aria-current="page">{t.title}</span><a href={`${base}/hype/`}>{language === "zh" ? "HYPE 估值" : "HYPE Valuation"}</a></nav><div className="language-switch" role="group" aria-label={t.lang}>{(["zh","en"] as const).map(l => <button type="button" key={l} aria-pressed={language === l} onClick={() => changeLanguage(l)}>{l === "zh" ? "中文" : "EN"}</button>)}</div></header>
+    <header className="sp-top"><nav aria-label={t.reference}><a href={`${base}/`}>{t.btc}</a><span aria-current="page">{t.title}</span><a href={`${base}/hype/`}>{language === "zh" ? "HYPE 估值" : "HYPE Valuation"}</a><a href={`${base}/gold/`}>{language === "zh" ? "黄金估值" : "Gold Valuation"}</a></nav><div className="language-switch" role="group" aria-label={t.lang}>{(["zh","en"] as const).map(l => <button type="button" key={l} aria-pressed={language === l} onClick={() => changeLanguage(l)}>{l === "zh" ? "中文" : "EN"}</button>)}</div></header>
     <main>
       <div className="sp-intro"><p className="eyebrow">{t.eyebrow}</p><h1>{t.title}</h1><p className="sp-subtitle">{t.subtitle}</p><p>{t.intro}</p></div>
       {stale && <p className="sp-stale" role="status">{t.stale}</p>}

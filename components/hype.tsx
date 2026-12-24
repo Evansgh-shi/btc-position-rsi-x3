@@ -83,7 +83,7 @@ export default function HypeDashboard({initial}:{initial:Hype}) {
   const rateDate = rates?.map(r=>r.date).sort()[0];
   return <div className="sp-page hy-page">
     <header className="sp-top">
-      <nav aria-label={tr("估值导航","Navigation")}><a href={base+"/"}>{tr("BTC 仓位","BTC Allocation")}</a><a href={base+"/sp500/"}>{tr("标普 500 估值","S&P 500 Valuation")}</a><span aria-current="page">{title}</span></nav>
+      <nav aria-label={tr("估值导航","Navigation")}><a href={base+"/"}>{tr("BTC 仓位","BTC Allocation")}</a><a href={base+"/sp500/"}>{tr("标普 500 估值","S&P 500 Valuation")}</a><span aria-current="page">{title}</span><a href={base+"/gold/"}>{tr("黄金估值","Gold Valuation")}</a></nav>
       <div className="language-switch" role="group" aria-label={tr("界面语言","Language")}>{(["zh","en"] as const).map(l=><button type="button" key={l} aria-pressed={l===language} onClick={()=>{setLanguage(l);try{localStorage.setItem(languageKey,l)}catch{}}}>{l==="zh"?"中文":"EN"}</button>)}</div>
     </header>
     <main>
